@@ -15,6 +15,8 @@
 
 В разделе **Actions → iOS** откройте успешный запуск и скачайте артефакт **Ukrytie-iOS-Simulator**. Распакуйте загрузку, а затем вложенный ZIP. На Mac запустите iPhone в Simulator и перетащите туда `Ukrytie.app`. Для открытия проекта в Xcode используйте [Ukrytie.xcodeproj](../ios/Ukrytie.xcodeproj).
 
+Если хранилище артефактов заполнено, в **Actions → iOS → Run workflow** выберите `main` и включите `draft_release`. После успешной проверки откройте черновик в разделе **Releases** приватного репозитория. Скачайте `Ukrytie-iOS-Simulator.zip`, распакуйте его и перетащите приложение в Simulator.
+
 GitHub Actions запускает тесты iPhone-интерфейса и сетевого клиента, поднимает временный HTTPS-сервер с тестовым аккаунтом и компилирует Release для симулятора и iPhone. Ключи Apple для этой проверки не требуются. [Конфигурация проверки](../.github/workflows/ios.yml)
 
 ## Собрать IPA для физического iPhone

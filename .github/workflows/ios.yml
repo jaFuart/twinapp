@@ -19,9 +19,17 @@ on:
       - 'server/requirements.txt'
       - 'infra/wifi/certificate.py'
   workflow_dispatch:
+    inputs:
+      draft_release:
+        description: Save the simulator ZIP in a private draft release (main only)
+        type: boolean
+        default: false
 
 permissions:
   contents: read
+
+env:
+  DEVELOPER_DIR: /Applications/Xcode_16.4.app/Contents/Developer
 
 concurrency:
   group: ios-${{ github.workflow }}-${{ github.ref }}
@@ -32,10 +40,15 @@ jobs:
     name: iPhone build and tests
     runs-on: macos-15
     timeout-minutes: 30
-    env:
-      DEVELOPER_DIR: /Applications/Xcode_16.4.app/Contents/Developer
     steps:
-      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+      - name: Check private draft destination
+        if: inputs.draft_release && (github.ref != 'refs/heads/main' || !github.event.repository.private)
+        run: |
+          echo "::error::Draft delivery requires a manual run from main in the private repository."
+          exit 1
+
+      - &checkout
+        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
         with:
           persist-credentials: false
 
@@ -47,9 +60,13 @@ jobs:
         run: bash ios/ci/start-test-gateway.sh
 
       - name: Test on iPhone 16
+        id: tests
         env:
           TEST_RUNNER_UKRYTIE_EXPECT_GATEWAY: '1'
         run: |
+          jq -r '.password, .code' ios/UkrytieTests/GeneratedTestGateway.json | while IFS= read -r value; do
+            printf '::add-mask::%s\n' "$value"
+          done
           xcodebuild -version
           xcodebuild -quiet test \
             -project ios/Ukrytie.xcodeproj -scheme Ukrytie -configuration Debug \
@@ -57,8 +74,25 @@ jobs:
             -parallel-testing-enabled NO \
             -derivedDataPath "$RUNNER_TEMP/ios-build" \
             -resultBundlePath "$RUNNER_TEMP/Ukrytie.xcresult"
-          xcrun xcresulttool get test-results tests --format json --path "$RUNNER_TEMP/Ukrytie.xcresult" \
+          xcrun xcresulttool get test-results tests --path "$RUNNER_TEMP/Ukrytie.xcresult" \
             | jq -e '[.. | objects | select(.nodeType == "Test Case" and (.nodeIdentifier // "" | contains("GatewayIntegrationTests/")))] | length > 0 and all(.[]; .result == "Passed")'
+
+      - name: Show XCTest summary and failures
+        if: ${{ !cancelled() && steps.tests.outcome != 'skipped' }}
+        run: |
+          report="$RUNNER_TEMP/Ukrytie.xcresult"
+          if [[ ! -d "$report" ]]; then
+            echo "::warning::Xcode did not create a test result bundle. See the test step log."
+            exit 0
+          fi
+          if xcrun xcresulttool get test-results summary --path "$report" > "$RUNNER_TEMP/test-summary.json"; then
+            jq '{result, passedTests, failedTests, skippedTests, testFailures}' "$RUNNER_TEMP/test-summary.json"
+          fi
+          if [[ "${{ steps.tests.outcome }}" == "failure" ]]; then
+            xcrun xcresulttool get build-results --path "$report" | jq '{status, errors}'
+            xcrun xcresulttool get test-results tests --path "$report" \
+              | jq -r '.. | objects | select(.nodeType == "Failure Message") | .name'
+          fi
 
       - name: Compile for iPhone
         run: |
@@ -68,15 +102,29 @@ jobs:
             CODE_SIGNING_ALLOWED=NO
 
       - name: Package iOS Simulator app
-        run: |
+        if: ${{ !inputs.draft_release }}
+        run: &package_simulator |
           xcodebuild -quiet build \
             -project ios/Ukrytie.xcodeproj -scheme Ukrytie -configuration Release \
             -destination 'generic/platform=iOS Simulator' -derivedDataPath "$RUNNER_TEMP/ios-build"
           app="$RUNNER_TEMP/ios-build/Build/Products/Release-iphonesimulator/Ukrytie.app"
+          plist="$app/Info.plist"
+          test "$(plutil -extract CFBundleIdentifier raw "$plist")" = ru.ukrytie.ios
+          test "$(plutil -extract CFBundleSupportedPlatforms.0 raw "$plist")" = iPhoneSimulator
+          test "$(plutil -extract CFBundleExecutable raw "$plist")" = Ukrytie
           test -x "$app/Ukrytie"
-          ditto -c -k --keepParent "$app" "$RUNNER_TEMP/Ukrytie-iOS-Simulator.zip"
+          xcrun lipo -verify_arch arm64 "$app/Ukrytie"
+          cd "$RUNNER_TEMP"
+          archive=Ukrytie-iOS-Simulator.zip
+          ditto -c -k --keepParent "$app" "$archive"
+          unzip -tq "$archive"
+          shasum -a 256 "$archive" | tee "$archive.sha256"
+          cat "$archive.sha256" >> "$GITHUB_STEP_SUMMARY"
 
       - name: Upload simulator app
+        id: upload_app
+        if: ${{ !inputs.draft_release }}
+        continue-on-error: true
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
         with:
           name: Ukrytie-iOS-Simulator
@@ -93,7 +141,9 @@ jobs:
           fi
 
       - name: Upload test report
+        id: upload_tests
         if: ${{ !cancelled() }}
+        continue-on-error: true
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
         with:
           name: Ukrytie-iOS-Tests
@@ -101,3 +151,36 @@ jobs:
           if-no-files-found: ignore
           compression-level: 0
           retention-days: 7
+
+      - name: Report unavailable artifact storage
+        if: ${{ !cancelled() && (steps.upload_app.outcome == 'failure' || steps.upload_tests.outcome == 'failure') }}
+        run: |
+          echo "::warning::An Actions artifact could not be stored. See the upload step for the error. XCTest results are in the build log. Use the manual private draft option to download the simulator build."
+
+  draft:
+    name: Save simulator build in a private draft
+    needs: build
+    if: github.event_name == 'workflow_dispatch' && inputs.draft_release && github.ref == 'refs/heads/main' && github.event.repository.private
+    runs-on: macos-15
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    steps:
+      - *checkout
+
+      - name: Build and verify the simulator archive
+        run: *package_simulator
+
+      - name: Attach ZIP and checksum to a new draft release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cd "$RUNNER_TEMP"
+          archive=Ukrytie-iOS-Simulator.zip
+          tag="ios-simulator-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
+          gh release create "$tag" "$archive" "$archive.sha256" --repo "$GITHUB_REPOSITORY" \
+            --draft --target "$GITHUB_SHA" --title "iOS Simulator · build $GITHUB_RUN_NUMBER" \
+            --notes "iPhone Simulator app from commit $GITHUB_SHA."
+          gh release view "$tag" --repo "$GITHUB_REPOSITORY" --json isDraft,assets,url > draft.json
+          jq -e --arg zip "$archive" '.isDraft and ([.assets[].name] | contains([$zip, ($zip + ".sha256")]))' draft.json
+          jq -r '.url' draft.json >> "$GITHUB_STEP_SUMMARY"
