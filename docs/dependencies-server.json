@@ -1,0 +1,140 @@
+{
+  "environment": "Linux, контейнер api локального стенда",
+  "packages": [
+    {
+      "name": "aiosmtpd",
+      "version": "1.4.6",
+      "license": "OSI Approved, Apache Software License"
+    },
+    {
+      "name": "alembic",
+      "version": "1.18.5",
+      "license": "MIT"
+    },
+    {
+      "name": "annotated-doc",
+      "version": "0.0.5",
+      "license": "MIT"
+    },
+    {
+      "name": "annotated-types",
+      "version": "0.7.0",
+      "license": "MIT License"
+    },
+    {
+      "name": "anyio",
+      "version": "4.13.0",
+      "license": "MIT"
+    },
+    {
+      "name": "atpublic",
+      "version": "9.0.0",
+      "license": "Apache Software License"
+    },
+    {
+      "name": "attrs",
+      "version": "26.1.0",
+      "license": "MIT"
+    },
+    {
+      "name": "cffi",
+      "version": "2.1.0",
+      "license": "MIT-0"
+    },
+    {
+      "name": "click",
+      "version": "8.4.2",
+      "license": "BSD-3-Clause"
+    },
+    {
+      "name": "cryptography",
+      "version": "50.0.0",
+      "license": "Apache-2.0 OR BSD-3-Clause"
+    },
+    {
+      "name": "fastapi",
+      "version": "0.141.1",
+      "license": "MIT"
+    },
+    {
+      "name": "greenlet",
+      "version": "3.5.1",
+      "license": "MIT AND PSF-2.0"
+    },
+    {
+      "name": "h11",
+      "version": "0.16.0",
+      "license": "MIT License"
+    },
+    {
+      "name": "idna",
+      "version": "3.16",
+      "license": "BSD-3-Clause"
+    },
+    {
+      "name": "Mako",
+      "version": "1.3.12",
+      "license": "MIT License"
+    },
+    {
+      "name": "MarkupSafe",
+      "version": "3.0.3",
+      "license": "BSD-3-Clause"
+    },
+    {
+      "name": "pip",
+      "version": "25.0.1",
+      "license": "MIT License"
+    },
+    {
+      "name": "psycopg",
+      "version": "3.2.13",
+      "license": "LGPL-3.0-only"
+    },
+    {
+      "name": "psycopg-binary",
+      "version": "3.2.13",
+      "license": "LGPL-3.0-only"
+    },
+    {
+      "name": "pycparser",
+      "version": "3.0",
+      "license": "BSD-3-Clause"
+    },
+    {
+      "name": "pydantic",
+      "version": "2.13.4",
+      "license": "MIT"
+    },
+    {
+      "name": "pydantic_core",
+      "version": "2.46.4",
+      "license": "MIT"
+    },
+    {
+      "name": "SQLAlchemy",
+      "version": "2.0.51",
+      "license": "MIT"
+    },
+    {
+      "name": "starlette",
+      "version": "1.3.1",
+      "license": "BSD-3-Clause"
+    },
+    {
+      "name": "typing_extensions",
+      "version": "4.15.0",
+      "license": "PSF-2.0"
+    },
+    {
+      "name": "typing-inspection",
+      "version": "0.4.2",
+      "license": "MIT"
+    },
+    {
+      "name": "uvicorn",
+      "version": "0.52.0",
+      "license": "BSD-3-Clause"
+    }
+  ]
+}

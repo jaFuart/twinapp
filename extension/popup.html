@@ -1,0 +1,152 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Укрытие — вход на сайт</title>
+  <link rel="stylesheet" href="popup.css">
+  <script defer src="registration-generator.js"></script>
+  <script defer src="registration-code-panel.js"></script>
+  <script defer src="popup.js"></script>
+</head>
+<body>
+  <header><img src="icon-48.png" width="32" height="32" alt=""><h1>Укрытие</h1></header>
+  <main>
+    <p id="message" aria-live="polite">Проверяю подключение…</p>
+    <section id="save-panel" aria-labelledby="save-heading" hidden>
+      <h2 id="save-heading">Сохранить вход?</h2>
+      <p id="save-origin" dir="ltr"></p>
+      <form id="save-auth" method="dialog" hidden>
+        <p>Разблокируйте карточки для этого сайта.</p>
+        <label for="save-unlock-password">Пароль от Укрытия</label>
+        <input id="save-unlock-password" type="password" maxlength="1024" autocomplete="off" required>
+        <label for="save-unlock-code">Код MFA аккаунта, если включён</label>
+        <input id="save-unlock-code" maxlength="64" autocomplete="one-time-code" spellcheck="false">
+        <button id="save-unlock" class="primary" type="submit">Разблокировать</button>
+      </form>
+      <form id="save-login-form" method="dialog" hidden>
+        <label for="save-login">Логин на сайте</label>
+        <input id="save-login" dir="auto" maxlength="508" autocomplete="off" spellcheck="false" required>
+        <p id="save-captured" hidden>Пароль введён на сайте.</p>
+        <button id="save-options" class="primary" type="submit">Найти карточки</button>
+      </form>
+      <form id="save-confirm" method="dialog" hidden>
+        <p class="save-account">Логин <strong id="save-username" dir="auto"></strong></p>
+        <div id="save-choices">
+          <label for="save-choice">Куда сохранить</label>
+          <select id="save-choice" required></select>
+        </div>
+        <div id="save-manual" hidden>
+          <label for="save-password">Пароль от сайта</label>
+          <input id="save-password" type="password" maxlength="2048" autocomplete="off">
+        </div>
+        <p id="save-effect"></p>
+        <button id="save-commit" class="primary" type="submit">Сохранить</button>
+        <button id="save-back" type="button" class="link">Назад</button>
+      </form>
+      <p id="save-feedback" role="status"></p>
+      <button id="save-dismiss" type="button">Не сохранять</button>
+      <div id="save-result" hidden>
+        <p id="save-outcome" role="status"></p>
+        <button id="save-done" type="button" class="primary">Готово</button>
+      </div>
+    </section>
+    <section id="pairing" hidden>
+      <p>Подтвердите доступ к почтовым псевдонимам в своём кабинете.</p>
+      <p id="code-line" hidden>Код подключения <strong id="code"></strong></p>
+      <button id="connect" class="primary" type="button">Подключить Укрытие</button>
+    </section>
+    <div id="linked" hidden>
+      <h2 id="site-title">Адрес для сайта</h2>
+      <section id="mail-code-panel" aria-labelledby="mail-code-heading" hidden>
+        <h3 id="mail-code-heading">Подтверждение почты</h3>
+        <p id="mail-code-destination">Адрес регистрации<br><strong id="mail-code-address" dir="ltr"></strong></p>
+        <p id="mail-code-note">После подстановки подтвердите регистрацию на сайте.</p>
+        <form id="mail-code-auth" method="dialog" hidden>
+          <label for="mail-code-password">Пароль аккаунта Укрытия</label>
+          <input id="mail-code-password" type="password" maxlength="1024" autocomplete="off" required>
+          <label for="mail-code-mfa">Код MFA Укрытия, если включён</label>
+          <input id="mail-code-mfa" maxlength="64" autocomplete="one-time-code" spellcheck="false">
+          <button id="mail-code-unlock" class="primary" type="submit">Разблокировать</button>
+        </form>
+        <button id="mail-code-fill" class="primary" type="button" hidden>Подставить код из письма</button>
+        <p id="mail-code-feedback" role="status" aria-live="polite"></p>
+        <button id="mail-code-lock" class="link" type="button" hidden>Заблокировать</button>
+      </section>
+      <section id="registration-panel" aria-labelledby="registration-heading" hidden>
+        <h3 id="registration-heading">Регистрация на сайте</h3>
+        <div id="registration-main">
+        <p id="registration-note"></p>
+        <p id="registration-address" dir="ltr"></p>
+        <form id="registration-auth" method="dialog" hidden>
+          <label for="registration-unlock-password">Пароль аккаунта Укрытия</label>
+          <input id="registration-unlock-password" type="password" maxlength="1024" autocomplete="off" required>
+          <label for="registration-unlock-code">Код MFA Укрытия, если включён</label>
+          <input id="registration-unlock-code" maxlength="64" autocomplete="one-time-code" spellcheck="false">
+          <button id="registration-unlock" class="primary" type="submit">Разблокировать</button>
+        </form>
+        <form id="registration-generator" method="dialog" hidden>
+          <fieldset id="registration-controls">
+            <label for="registration-password">Пароль сайта</label>
+            <div class="registration-preview">
+              <input id="registration-password" type="password" dir="ltr" readonly autocomplete="off" spellcheck="false">
+              <button id="registration-reveal" type="button" aria-controls="registration-password" aria-pressed="false">Показать</button>
+            </div>
+            <div class="registration-settings">
+              <label for="registration-length">Длина <input id="registration-length" type="number" min="16" max="64" step="1" value="24" required></label>
+              <label><input id="registration-symbols" type="checkbox" checked> Спецсимволы</label>
+            </div>
+            <button id="registration-regenerate" type="button">Сгенерировать другой</button>
+            <button id="registration-apply" class="primary" type="submit">Сохранить и заполнить</button>
+          </fieldset>
+        </form>
+        <button id="registration-reuse" class="primary" type="button" hidden>Заполнить из карточки</button>
+        <button id="registration-refresh" type="button" hidden>Проверить ещё раз</button>
+        </div>
+        <p id="registration-feedback" role="status" aria-live="polite"></p>
+        <div class="registration-secondary">
+          <button id="registration-email" class="link" aria-controls="email-panel" aria-expanded="false" type="button">Только почтовый адрес</button>
+          <button id="registration-lock" class="link" type="button" hidden>Заблокировать</button>
+        </div>
+      </section>
+      <section id="login-panel" aria-labelledby="login-heading" hidden>
+        <h3 id="login-heading">Вход на сайт</h3>
+        <div id="login-locked" hidden>
+          <p>Откройте сохранённые карточки для этого сайта.</p>
+          <button id="login-open" class="primary" type="button" aria-controls="login-auth">Разблокировать</button>
+        </div>
+        <form id="login-auth" method="dialog" hidden>
+          <label for="login-password">Пароль Укрытия</label>
+          <input id="login-password" type="password" maxlength="1024" autocomplete="off" required>
+          <label for="login-code">Код MFA, если включён</label>
+          <input id="login-code" type="text" maxlength="64" autocomplete="one-time-code" spellcheck="false">
+          <button id="login-unlock" class="primary" type="submit">Открыть карточки</button>
+          <button id="login-cancel" class="link" type="button">Отмена</button>
+        </form>
+        <div id="login-ready" hidden>
+          <div id="login-picker" hidden>
+            <label for="login-card">Карточка для входа</label>
+            <select id="login-card"></select>
+            <button id="login-fill" class="primary" type="button">Заполнить форму</button>
+          </div>
+          <p id="login-empty" hidden>У этого сайта пока нет карточек с паролем. Добавьте пароль во вкладке «Вход» нужной карточки.</p>
+          <button id="login-lock" class="link" type="button">Заблокировать</button>
+        </div>
+        <p id="login-feedback" role="status" aria-live="polite"></p>
+      </section>
+      <section id="email-panel" aria-labelledby="email-heading">
+        <h3 id="email-heading">Почтовый адрес</h3>
+        <p id="info"></p>
+        <div id="address-line" hidden>
+          <input id="address" aria-label="Почтовый адрес" readonly spellcheck="false">
+          <button id="copy" type="button">Скопировать адрес</button>
+        </div>
+        <button id="create" type="button" hidden>Создать адрес</button>
+        <button id="vault" type="button" hidden>Данные для входа в кабинете</button>
+      </section>
+      <button id="inbox" type="button">Открыть входящие</button>
+      <button id="disconnect" class="link" type="button">Отключить расширение</button>
+    </div>
+  </main>
+</body>
+</html>

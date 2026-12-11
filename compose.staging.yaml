@@ -1,0 +1,81 @@
+# Use together with compose.yaml. SMTP and scanners have no published ports.
+services:
+  api:
+    volumes:
+      - ./infra/staging/check.py:/stage/check.py:ro
+
+  ingress:
+    networks: !override [private]
+    ports: !reset []
+    environment:
+      UKRYTIE_SCAN_PROFILE: staging
+
+  lookup-role:
+    image: postgres:16-alpine
+    environment:
+      PGPASSWORD: local-development
+    command: ["psql", "-h", "db", "-U", "ukrytie", "-d", "ukrytie", "-f", "/stage/lookup.sql"]
+    volumes:
+      - ./infra/staging/lookup.sql:/stage/lookup.sql:ro
+    networks: [private]
+    depends_on:
+      migrate: {condition: service_completed_successfully}
+
+  mx-stage:
+    build:
+      context: ./infra/staging
+      target: mx
+    volumes:
+      - stage_mx_queue:/var/spool/postfix
+    networks: [private]
+    depends_on:
+      lookup-role: {condition: service_completed_successfully}
+      rspamd: {condition: service_started}
+      ingress: {condition: service_started}
+
+  rspamd:
+    build:
+      context: ./infra/staging
+      target: scanner
+    networks: [private]
+    depends_on: [clamav]
+
+  clamav:
+    build:
+      context: ./infra/staging
+      target: antivirus
+    networks: [private]
+
+  stage-tls:
+    build: ./server
+    user: "0:0"
+    command: ["python", "/stage/create_cert.py"]
+    volumes:
+      - ./infra/staging/create_cert.py:/stage/create_cert.py:ro
+      - stage_ca:/ca
+      - stage_server_tls:/server-tls
+    network_mode: none
+
+  mailpit:
+    ports: !reset []
+    networks: !override [private]
+    environment:
+      MP_SMTP_TLS_CERT: /server-tls/mailpit.pem
+      MP_SMTP_TLS_KEY: /server-tls/mailpit.key
+      MP_SMTP_REQUIRE_STARTTLS: "true"
+    volumes:
+      - stage_server_tls:/server-tls:ro
+    depends_on:
+      stage-tls: {condition: service_completed_successfully}
+
+  worker:
+    environment:
+      UKRYTIE_SMTP_MODE: stage-tls
+      UKRYTIE_SMTP_CA: /ca/ca.pem
+    volumes:
+      - stage_ca:/ca:ro
+
+volumes:
+  stage_mx_queue:
+  stage_ca:
+  stage_server_tls:

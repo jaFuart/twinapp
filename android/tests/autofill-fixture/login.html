@@ -1,0 +1,16 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; connect-src 'self'; style-src 'unsafe-inline'; form-action 'self'; base-uri 'none'">
+<title>Local Autofill Shop</title>
+<style>body{font:18px sans-serif;margin:32px auto;max-width:28rem;padding:0 12px}label,input,button{display:block;margin:12px 0;font:inherit}</style>
+<h1>Local Autofill Shop</h1>
+<form action="/signed-in" method="get">
+  <label>Shop login <input id="username" autocomplete="username"></label>
+  <label>Shop password <input id="password" type="password" autocomplete="current-password"></label>
+  <button>Check form</button>
+</form>
+<p id="status" role="status"></p>
+<script src="/verify.js" defer></script>
+</html>

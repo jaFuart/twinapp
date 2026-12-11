@@ -1,0 +1,64 @@
+:root {
+  color-scheme: light;
+  font: 14px/1.5 system-ui, sans-serif;
+  color: #242033;
+  background: #f7f5fa;
+}
+* { box-sizing: border-box; }
+body { margin: 0; width: 344px; }
+@media (min-width: 100px) and (max-width: 343px) { body { width: 100%; } }
+body.save-window { margin: 0 auto; max-width: 100%; }
+header { display: flex; align-items: center; gap: 9px; padding: 14px 18px; background: #242031; color: white; }
+h1 { margin: 0; font-size: 19px; font-weight: 650; letter-spacing: -.5px; }
+main { padding: 12px 14px; }
+section { padding: 12px; border: 1px solid #e1dbe8; border-radius: 12px; background: white; }
+section + section { margin-top: 8px; }
+h2 { margin: 0 2px 8px; font-size: 16px; overflow-wrap: anywhere; }
+h3 { margin: 0 0 4px; font-size: 15px; }
+p { margin: 0 0 5px; color: #59506b; }
+#message:empty, #login-feedback:empty { display: none; }
+#save-panel { border-color: #d3c4e7; }
+#save-heading { margin: 0; }
+#save-origin { margin: 2px 0 11px; color: #665475; overflow-wrap: anywhere; }
+#registration-panel { border-color: #d3c4e7; }
+#mail-code-panel { border-color: #d3c4e7; }
+#mail-code-address { color: #48325c; overflow-wrap: anywhere; }
+#mail-code-auth, #mail-code-auth label:not(:first-child) { margin-top: 7px; }
+#mail-code-feedback:not(:empty) { margin: 8px 0 0; overflow-wrap: anywhere; }
+#mail-code-feedback:empty { display: none; }
+#registration-address { margin: 5px 0 8px; color: #48325c; font-weight: 600; overflow-wrap: anywhere; }
+#registration-address:empty, #registration-feedback:empty { display: none; }
+#registration-feedback { margin: 8px 0 0; overflow-wrap: anywhere; }
+#registration-panel form { margin-top: 9px; }
+#registration-auth label:not(:first-child) { margin-top: 7px; }
+#registration-controls { min-width: 0; margin: 0; padding: 0; border: 0; }
+.registration-preview, .registration-settings { display: flex; align-items: center; gap: 7px; }
+.registration-preview { margin-top: 4px; }
+.registration-preview input { min-width: 0; margin: 0; font-family: ui-monospace, monospace; }
+.registration-preview button { width: auto; margin: 0; font-size: 13px; }
+.registration-settings { flex-wrap: wrap; justify-content: space-between; margin: 9px 0 2px; }
+.registration-settings label { display: inline-flex; gap: 5px; align-items: center; }
+#registration-length { width: 58px; margin: 0; }
+#registration-symbols { width: 16px; height: 16px; margin: 0; accent-color: #7553c5; }
+.registration-secondary { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 2px; margin-top: 4px; }
+.registration-secondary button { width: auto; margin: 0; padding: 5px 0; }
+#save-panel label:not(:first-child), #save-manual, #save-effect, #save-captured { margin-top: 7px; }
+#save-feedback:not(:empty) { margin-top: 9px; }
+#save-feedback:empty, #save-effect:empty { display: none; }
+.save-account { overflow-wrap: anywhere; }
+.save-account strong { color: #30243c; }
+#save-login[readonly] { background: #f7f5fa; }
+#login-feedback { margin: 7px 0 0; }
+#login-panel { border-color: #d3c4e7; }
+#login-auth label:not(:first-child) { margin-top: 7px; }
+#code { display: block; font-size: 18px; letter-spacing: 1px; color: #453159; }
+label { display: block; }
+input, select, button { font: inherit; }
+input, select { width: 100%; margin-top: 4px; padding: 7px; color: #30243c; background: white; border: 1px solid #cec2d9; border-radius: 6px; }
+button { width: 100%; cursor: pointer; margin-top: 7px; padding: 7px 10px; border: 1px solid #d6cde2; border-radius: 7px; background: #fff; color: #4a385b; font-weight: 600; }
+button.primary { color: white; background: #7553c5; border-color: #7553c5; }
+button.link { font-size: 12px; color: #756a82; border: 0; font-weight: 500; }
+button:focus-visible, input:focus-visible, select:focus-visible { outline: 2px solid #7656ac; outline-offset: 2px; }
+button:disabled { opacity: .65; cursor: default; }
+[hidden] { display: none !important; }
+

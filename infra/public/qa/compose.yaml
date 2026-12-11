@@ -1,0 +1,50 @@
+# This overlay has no published ports and no Internet routes at runtime.
+services:
+  web:
+    ports: !reset []
+    networks:
+      private: {aliases: [app.qa.example.org]}
+      web_edge: {}
+  mx:
+    ports: !reset []
+    networks:
+      private: {aliases: [mx.qa.example.org]}
+      scan: {}
+      mx_edge: {}
+  clamav:
+    # Offline integration fixture. Public settings still require official signatures.
+    entrypoint: ["clamd", "--foreground=true", "--config-file=/etc/clamav/clamd.conf"]
+    volumes: !override []
+  worker:
+    environment: {UKRYTIE_SMTP_CA: /qa-ca/ca.pem}
+    volumes:
+      - ${UKRYTIE_DEPLOY_DIR}/qa-ca:/qa-ca:ro
+  collector:
+    image: axllent/mailpit:v1.21.8
+    user: "0:0"
+    environment:
+      MP_SMTP_BIND_ADDR: 0.0.0.0:1025
+      MP_SMTP_TLS_CERT: /collector-tls/fullchain.pem
+      MP_SMTP_TLS_KEY: /collector-tls/privkey.pem
+      MP_SMTP_REQUIRE_STARTTLS: "true"
+      MP_SMTP_AUTH: fixture:fixture-credential
+    volumes:
+      - ${UKRYTIE_DEPLOY_DIR}/collector-tls:/collector-tls:ro
+    networks:
+      private: {}
+      smtp_egress: {aliases: [submit.qa.example.org]}
+  check:
+    build: ./server
+    user: "0:0"
+    entrypoint: ["python", "/qa/check.py"]
+    volumes:
+      - ./infra/public/qa/check.py:/qa/check.py:ro
+      - ${UKRYTIE_DEPLOY_DIR}/qa-ca:/qa-ca:ro
+    networks: [private]
+    depends_on: [web, mx, collector, worker]
+networks:
+  web_edge: {internal: true}
+  mx_edge: {internal: true}
+  smtp_egress: {internal: true}
+  scanner_dns: {internal: true}
+

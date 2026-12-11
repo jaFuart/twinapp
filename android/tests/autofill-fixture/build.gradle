@@ -1,0 +1,27 @@
+plugins {
+    id 'com.android.application' version '8.7.3'
+}
+
+android {
+    namespace 'ru.ukrytie.training'
+    compileSdk 35
+    buildToolsVersion '35.0.0'
+    defaultConfig {
+        applicationId 'ru.ukrytie.training'
+        minSdk 26
+        targetSdk 35
+    }
+    flavorDimensions += 'recipient'
+    productFlavors {
+        shop {
+            dimension 'recipient'
+            applicationIdSuffix '.shop'
+            manifestPlaceholders = [fixtureLabel: 'Autofill Shop']
+        }
+        unrelated {
+            dimension 'recipient'
+            applicationIdSuffix '.unrelated'
+            manifestPlaceholders = [fixtureLabel: 'Autofill Other']
+        }
+    }
+}

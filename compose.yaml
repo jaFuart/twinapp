@@ -1,0 +1,113 @@
+name: ukrytie-local
+
+x-server: &server
+  build: ./server
+  init: true
+  environment: &environment
+    UKRYTIE_DATABASE_URL: postgresql+psycopg://ukrytie:local-development@db:5432/ukrytie
+    UKRYTIE_DATA_DIR: /var/lib/ukrytie
+    UKRYTIE_ENV: development
+    UKRYTIE_ALIAS_DOMAIN: alias.ukrytie.test
+    UKRYTIE_PUBLIC_URL: http://localhost:8080
+    UKRYTIE_SMTP_HOST: mailpit
+    UKRYTIE_SMTP_PORT: 1025
+  volumes:
+    - local_keys:/var/lib/ukrytie
+  networks: [private]
+
+services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: ukrytie
+      POSTGRES_USER: ukrytie
+      POSTGRES_PASSWORD: local-development
+    volumes:
+      - database:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "ukrytie"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+    networks: [private]
+
+  migrate:
+    <<: *server
+    command: ["alembic", "upgrade", "head"]
+    depends_on:
+      db: {condition: service_healthy}
+
+  api:
+    <<: *server
+    environment:
+      <<: *environment
+      ROBOKASSA_MODE: ${ROBOKASSA_MODE:-off}
+      ROBOKASSA_MERCHANT: ${ROBOKASSA_MERCHANT:-}
+      ROBOKASSA_TEST_PASSWORD1: ${ROBOKASSA_TEST_PASSWORD1:-}
+      ROBOKASSA_TEST_PASSWORD2: ${ROBOKASSA_TEST_PASSWORD2:-}
+    depends_on:
+      migrate: {condition: service_completed_successfully}
+
+  mailpit:
+    image: axllent/mailpit:v1.21.8
+    ports:
+      - "127.0.0.1:8025:8025"
+    environment:
+      MP_MAX_MESSAGES: 250
+    networks: [private, loopback]
+
+  ingress:
+    <<: *server
+    command: ["python", "-m", "app.mail_ingress"]
+    environment:
+      <<: *environment
+      UKRYTIE_INGRESS_BIND: 0.0.0.0
+    ports:
+      - "127.0.0.1:2525:2525"
+    networks: [private, loopback]
+    depends_on:
+      migrate: {condition: service_completed_successfully}
+
+  worker:
+    <<: *server
+    command: ["python", "-m", "app.worker"]
+    depends_on:
+      migrate: {condition: service_completed_successfully}
+      mailpit: {condition: service_started}
+
+  web:
+    build:
+      context: ./web
+      additional_contexts:
+        chromium_extension: ./extension
+      args:
+        UKRYTIE_WEB_ORIGIN: http://localhost:8080
+    ports:
+      - "127.0.0.1:8080:80"
+    networks: [private, loopback]
+    depends_on:
+      api: {condition: service_started}
+
+  demo-shop:
+    image: python:3.12-slim
+    profiles: [browser-demo]
+    command: ["python", "-IB", "/srv/shop.py"]
+    user: "65534:65534"
+    read_only: true
+    security_opt: ["no-new-privileges:true"]
+    volumes:
+      - ./infra/browser-demo/shop.py:/srv/shop.py:ro
+    ports:
+      - "127.0.0.1:8091:8091"
+    networks: [private, loopback]
+    depends_on:
+      ingress: {condition: service_started}
+
+volumes:
+  database:
+  local_keys:
+
+networks:
+  private:
+    internal: true
+  loopback:

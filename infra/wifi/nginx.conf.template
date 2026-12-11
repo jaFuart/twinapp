@@ -1,0 +1,86 @@
+worker_processes 1;
+error_log stderr warn;
+pid /tmp/nginx.pid;
+events { worker_connections 128; }
+http {
+    map_hash_bucket_size 128;
+    access_log off;
+    server_tokens off;
+    client_body_temp_path /tmp/body;
+    proxy_temp_path /tmp/proxy;
+    fastcgi_temp_path /tmp/fastcgi;
+    uwsgi_temp_path /tmp/uwsgi;
+    scgi_temp_path /tmp/scgi;
+    resolver 127.0.0.11 valid=10s ipv6=off;
+
+    map "$request_method:$uri" $supported {
+        default 0;
+        GET:/api/v1/health/ready 1;
+        POST:/api/v1/auth/login 1;
+        POST:/api/v1/auth/login/mfa 1;
+        POST:/api/v1/auth/step-up 1;
+        POST:/api/v1/auth/logout 1;
+        POST:/api/v1/mobile/autofill/list 1;
+        POST:/api/v1/mobile/autofill/fill 1;
+        POST:/api/v1/mobile/autofill/save-options 1;
+        POST:/api/v1/mobile/autofill/save 1;
+        POST:/api/v1/mobile/autofill/registration-status 1;
+        POST:/api/v1/mobile/autofill/registration 1;
+        POST:/api/v1/mobile/autofill/bind 1;
+        POST:/api/v1/mobile/autofill/unbind 1;
+        POST:/api/v1/mobile/autofill/bindings 1;
+        POST:/api/v1/mobile/notifications/subscribe 1;
+        GET:/api/v1/mobile/notifications/events 1;
+        "~^GET:/api/v1/mobile/notifications/code/[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$" 1;
+        POST:/api/v1/mobile/notifications/unsubscribe 1;
+        GET:/api/v1/identities 1;
+        POST:/api/v1/identities 1;
+        GET:/api/v1/messages 1;
+        "~^GET:/api/v1/(identities|messages)/[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$" 1;
+        "~^POST:/api/v1/messages/[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}/read$" 1;
+    }
+    map "$request_method:$http_origin" $origin_ok {
+        default 0;
+        "GET:" 1;
+        "GET:https://__AUTHORITY__" 1;
+        "POST:https://__AUTHORITY__" 1;
+    }
+    map $uri $notification_bearer {
+        default "";
+        /api/v1/mobile/notifications/events $http_authorization;
+        ~^/api/v1/mobile/notifications/code/ $http_authorization;
+        /api/v1/mobile/notifications/unsubscribe $http_authorization;
+    }
+    server {
+        listen 8443 ssl;
+        ssl_certificate /gateway/tls/server.crt;
+        ssl_certificate_key /gateway/tls/server.pem;
+        ssl_protocols TLSv1.2 TLSv1.3;
+        ssl_session_tickets off;
+        client_max_body_size 32k;
+        add_header Cache-Control no-store always;
+        add_header X-Content-Type-Options nosniff always;
+        if ($http_host != "__AUTHORITY__") { return 421; }
+        if ($supported = 0) { return 404; }
+        if ($origin_ok = 0) { return 403; }
+        location / {
+            set $backend api:8000;
+            proxy_pass http://$backend$uri$is_args$args;
+            proxy_pass_request_headers off;
+            proxy_set_header Host localhost:8080;
+            proxy_set_header Origin http://localhost:8080;
+            proxy_set_header Content-Type $http_content_type;
+            proxy_set_header Cookie $http_cookie;
+            proxy_set_header Authorization $notification_bearer;
+            proxy_set_header Idempotency-Key $http_idempotency_key;
+            proxy_set_header X-CSRF-Token $http_x_csrf_token;
+            proxy_set_header User-Agent $http_user_agent;
+            proxy_cookie_flags ukrytie_session secure httponly samesite=strict;
+            proxy_hide_header Access-Control-Allow-Origin;
+            proxy_hide_header Access-Control-Allow-Credentials;
+            proxy_hide_header Cache-Control;
+            proxy_buffering off;
+            proxy_next_upstream off;
+        }
+    }
+}

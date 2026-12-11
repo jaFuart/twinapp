@@ -1,0 +1,135 @@
+.share-panel {
+  display: grid;
+  gap: 14px;
+  min-width: 0;
+}
+.share-panel h3,
+.share-panel h4,
+.share-panel p,
+.shared-card h1,
+.shared-card p,
+.shared-card dl,
+.shared-card dd {
+  margin: 0;
+}
+.share-panel > p,
+.share-links p,
+.share-panel small,
+.shared-card dt,
+.shared-card p {
+  color: #635e73;
+}
+.share-create,
+.share-result,
+.share-period,
+.share-result label,
+.share-links {
+  display: grid;
+  gap: 9px;
+}
+.share-create fieldset {
+  display: grid;
+  gap: 8px;
+  padding: 10px 12px;
+  margin: 0;
+  border: 1px solid #e0d9eb;
+  border-radius: 10px;
+  min-width: 0;
+}
+.share-create legend,
+.share-period,
+.share-result label,
+.share-links h4 {
+  font-weight: 650;
+  font-size: 0.88rem;
+}
+.share-option {
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+  min-width: 0;
+  cursor: pointer;
+}
+.share-option input[type="checkbox"] {
+  width: 16px;
+  height: 16px;
+  margin: 2px 0 0;
+  accent-color: #704caf;
+}
+.share-option span,
+.share-row span {
+  display: grid;
+  min-width: 0;
+  gap: 2px;
+}
+.share-option small,
+.share-option strong,
+.share-row strong,
+.share-row small {
+  overflow-wrap: anywhere;
+}
+.share-period select,
+.share-result input {
+  width: 100%;
+  padding: 8px 10px;
+  height: 38px;
+  border: 1px solid #d5cedf;
+  border-radius: 8px;
+  background: #fff;
+  font: inherit;
+  color: inherit;
+}
+.share-create > button,
+.share-result > button {
+  justify-self: start;
+}
+.share-result {
+  border-radius: 10px;
+  padding: 12px;
+  background: #f5f0ff;
+}
+.share-row,
+.share-feedback {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.share-row {
+  justify-content: space-between;
+  padding: 7px 0;
+}
+.share-row button {
+  flex-shrink: 0;
+}
+.shared-page {
+  min-height: 100vh;
+  display: grid;
+  align-content: start;
+  justify-items: center;
+  gap: 24px;
+  padding: clamp(24px, 8vh, 80px) 18px;
+  background: #f5f3f8;
+}
+.shared-card {
+  display: grid;
+  gap: 18px;
+  width: min(460px, 100%);
+  padding: clamp(18px, 5vw, 36px);
+}
+.shared-card .icon-tile,
+.shared-card button {
+  justify-self: start;
+}
+.shared-card dl {
+  display: grid;
+  gap: 12px;
+}
+.shared-card dt {
+  font-size: 0.86rem;
+}
+.shared-card dd {
+  margin-top: 2px;
+  font-size: 1.08rem;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}

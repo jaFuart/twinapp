@@ -1,0 +1,89 @@
+.chrome-import {
+  display: grid;
+  gap: 14px;
+  padding: 18px 22px 22px;
+}
+.chrome-import p,
+.chrome-import h3 {
+  margin: 0;
+}
+.chrome-import small,
+.chrome-import-counts {
+  color: #665c70;
+}
+.chrome-import > button {
+  justify-self: start;
+}
+.chrome-import .chrome-import-file {
+  display: none;
+}
+.chrome-import-source,
+.chrome-import-actions,
+.chrome-import-footer {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 14px;
+}
+.chrome-import-source strong,
+.chrome-import-row {
+  overflow-wrap: anywhere;
+  min-width: 0;
+}
+.chrome-import-source {
+  justify-content: space-between;
+}
+.chrome-import h3 {
+  font-size: 19px;
+}
+.chrome-import-counts {
+  font-size: 14px;
+  margin-top: 5px !important;
+}
+.chrome-import-note {
+  background: #f5f2fb;
+  color: #514561;
+  border-radius: 9px;
+  padding: 10px 12px;
+  font-size: 14px;
+}
+.chrome-import-rows {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.chrome-import-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 9px 0;
+  border-top: 1px solid #e8e4ed;
+}
+.chrome-import-row > input {
+  margin-top: 6px;
+  flex: 0 0 auto;
+  accent-color: #7049ab;
+}
+.chrome-import-row > div {
+  display: grid;
+  min-width: 0;
+  gap: 1px;
+}
+.chrome-import-row span {
+  color: #514b59;
+  font-size: 14px;
+}
+.chrome-import-row small {
+  font-size: 12px;
+}
+.chrome-import-row .chrome-import-issue {
+  color: #95442e;
+}
+.chrome-import-footer {
+  justify-content: flex-end;
+}
+@media (max-width: 480px) {
+  .chrome-import {
+    padding: 15px;
+  }
+}

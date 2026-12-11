@@ -1,0 +1,29 @@
+services:
+  wifi-gateway:
+    image: ukrytie-local-web:latest
+    pull_policy: never
+    entrypoint: ["nginx", "-c", "/gateway/nginx.conf", "-g", "daemon off;"]
+    user: "${UKRYTIE_WIFI_UID:?}:${UKRYTIE_WIFI_GID:?}"
+    init: true
+    labels:
+      io.ukrytie.wifi.certificate: ${UKRYTIE_WIFI_CERT_SHA256:?}
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    ports:
+      - target: 8443
+        published: "${UKRYTIE_WIFI_PORT:?}"
+        host_ip: "${UKRYTIE_WIFI_IP:?}"
+        protocol: tcp
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,nodev,size=16m,mode=1777
+    volumes:
+      - type: bind
+        source: ${UKRYTIE_WIFI_CONFIG:?}
+        target: /gateway/nginx.conf
+        read_only: true
+      - type: bind
+        source: ${UKRYTIE_WIFI_TLS:?}
+        target: /gateway/tls
+        read_only: true
+    networks: [private, loopback]

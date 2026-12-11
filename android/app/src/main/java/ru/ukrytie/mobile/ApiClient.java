@@ -1,0 +1,430 @@
+package ru.ukrytie.mobile;
+
+import org.json.JSONArray;
+import org.json.JSONException;
+import org.json.JSONObject;
+
+import java.io.ByteArrayOutputStream;
+import java.io.IOException;
+import java.io.InputStream;
+import java.io.OutputStream;
+import java.net.HttpURLConnection;
+import java.net.URLEncoder;
+import java.nio.charset.StandardCharsets;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+
+import javax.net.ssl.SSLException;
+
+/** Credentials and transport belong to this particular server. */
+final class ApiClient {
+    final ServerConnection server;
+    private static final String COOKIE = "ukrytie_session";
+    private static final Pattern SESSION_COOKIE = Pattern.compile("^ukrytie_session=([A-Za-z0-9_-]{43})(?:;|$)");
+    private static final Pattern UUID = Pattern.compile("[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}");
+    private static final Pattern CODE = Pattern.compile("[0-9]{4,8}");
+    private static final int MAX_RESPONSE = 4 * 1024 * 1024;
+    private volatile Session session;
+
+    ApiClient(ServerConnection server) {
+        this.server = server;
+    }
+
+    JSONObject checkConnection() throws ApiException {
+        JSONObject data = request("/health/ready", null, null, null).data;
+        if (!Boolean.TRUE.equals(data.opt("ok"))) throw invalidReply();
+        return data;
+    }
+
+    static final class ApiException extends IOException {
+        public final int status;
+        public final String code;
+
+        ApiException(int status, String code, String message) {
+            super(message);
+            this.status = status;
+            this.code = code;
+        }
+    }
+
+    private static final class Session {
+        final String cookie;
+        final String csrf;
+        final String ownerId;
+
+        Session(String cookie, String csrf, String ownerId) {
+            this.cookie = cookie;
+            this.csrf = csrf;
+            this.ownerId = ownerId;
+        }
+    }
+
+    private static final class Reply {
+        final JSONObject data;
+        final String cookieHeader;
+
+        Reply(JSONObject data, String cookieHeader) {
+            this.data = data;
+            this.cookieHeader = cookieHeader;
+        }
+    }
+
+    boolean hasSession() {
+        return session != null;
+    }
+
+    String ownerId() {
+        Session current = session;
+        return current == null ? "" : current.ownerId;
+    }
+
+    private Session requireSession() throws ApiException {
+        Session current = session;
+        if (current == null) throw new ApiException(401, "AUTH_REQUIRED", "Войдите в аккаунт.");
+        return current;
+    }
+
+    JSONObject login(String email, String password) throws ApiException {
+        return authenticate("/auth/login", object("email", email, "password", password));
+    }
+
+    JSONObject mfa(String token, String code) throws ApiException {
+        return authenticate("/auth/login/mfa", object("token", token, "code", code));
+    }
+
+    private synchronized JSONObject authenticate(String path, JSONObject body) throws ApiException {
+        if (hasSession()) throw new ApiException(0, "ALREADY_SIGNED_IN", "Сначала выйдите из текущего аккаунта.");
+        Reply reply = request(path, body, null, null);
+        if (reply.data.optBoolean("mfa_required")) {
+            String challenge = reply.data.optString("token", "");
+            if (challenge.isEmpty() || challenge.length() > 256) throw invalidReply();
+            return object("mfa_required", true, "token", challenge);
+        }
+        Matcher cookie = SESSION_COOKIE.matcher(reply.cookieHeader == null ? "" : reply.cookieHeader);
+        String csrf = reply.data.optString("csrf_token", "");
+        String owner = reply.data.optString("id", "");
+        if (!cookie.find() || !csrf.matches("[0-9a-f]{64}") || !UUID.matcher(owner).matches()) throw invalidReply();
+        session = new Session(cookie.group(1), csrf, owner);
+        return object("mfa_required", false);
+    }
+
+    JSONObject cards(String cursor) throws ApiException {
+        return request("/identities?limit=30" + cursorParam(cursor), null, requireSession(), null).data;
+    }
+
+    JSONObject stepUp(String password, String code) throws ApiException {
+        JSONObject body = object("password", password, "code", code == null || code.isEmpty() ? JSONObject.NULL : code);
+        return request("/auth/step-up", body, requireSession(), null).data;
+    }
+
+    JSONObject autofillList(JSONObject target) throws ApiException {
+        return autofillItems("list", target);
+    }
+
+    JSONObject autofillFill(JSONObject target, String identityId) throws ApiException {
+        JSONObject result = autofill("fill", withCard(target, identityId));
+        if (!(result.opt("login") instanceof String) || result.optString("login").isEmpty()
+                || !(result.opt("password") instanceof String) || result.optString("password").isEmpty()) throw invalidReply();
+        return result;
+    }
+
+    JSONObject autofillRegistrationStatus(JSONObject target) throws ApiException {
+        JSONObject result = autofill("registration-status", target);
+        switch (result.optString("state")) {
+            case "new":
+                break;
+            case "empty":
+            case "saved":
+                checkRegistrationCard(result);
+                break;
+            case "unavailable":
+                if (!(result.opt("reason") instanceof String)) throw invalidReply();
+                break;
+            default:
+                throw invalidReply();
+        }
+        return result;
+    }
+
+    JSONObject autofillRegister(JSONObject target, String password, String expectedId, String appLabel,
+                                int minAddressLength, int maxAddressLength) throws ApiException {
+        if (minAddressLength < 0 || minAddressLength > maxAddressLength || maxAddressLength > 254) throw invalidReply();
+        JSONObject body;
+        try {
+            body = new JSONObject(target.toString()).put("password", password);
+            if (minAddressLength > 0) body.put("min_address_length", minAddressLength);
+            if (maxAddressLength < 254) body.put("max_address_length", maxAddressLength);
+            if (expectedId != null) body.put("expected_id", checkedId(expectedId));
+            if (expectedId == null && target.has("package_name") && appLabel != null && !appLabel.isEmpty()) {
+                body.put("app_label", appLabel);
+            }
+        } catch (JSONException invalid) { throw invalidReply(); }
+        JSONObject result = autofill("registration", body);
+        checkRegistrationCard(result);
+        String status = result.optString("status");
+        if ((expectedId != null && !expectedId.equals(result.optString("id")))
+                || !("unchanged".equals(status) || (expectedId == null ? "created" : "saved").equals(status))) {
+            throw invalidReply();
+        }
+        return result;
+    }
+
+    private static void checkRegistrationCard(JSONObject card) throws ApiException {
+        checkedId(card.optString("id"));
+        String address = card.optString("address", "");
+        if (!(card.opt("address") instanceof String) || address.length() > 254
+                || !address.matches("[^\\s@\\p{Cntrl}]+@[^\\s@\\p{Cntrl}]+")) throw invalidReply();
+    }
+
+    JSONObject autofillSaveOptions(JSONObject target, String login) throws ApiException {
+        JSONObject options = autofillItems("save-options", loginTarget(target, login));
+        if (!(options.opt("can_create") instanceof Boolean)) throw invalidReply();
+        JSONArray cards = options.optJSONArray("items");
+        for (int i = 0; i < cards.length(); i++) {
+            JSONObject card = cards.optJSONObject(i);
+            if (card == null || !(card.opt("label") instanceof String)
+                    || (card.has("address") && !(card.opt("address") instanceof String))
+                    || !(card.opt("version") instanceof Integer)
+                    || card.optInt("version", -1) < 0) throw invalidReply();
+            checkedId(card.optString("id"));
+        }
+        return options;
+    }
+
+    JSONObject autofillSave(JSONObject target, String login, String password, String identityId,
+                            Integer version, String appLabel) throws ApiException {
+        if ((identityId == null) != (version == null)) throw invalidReply();
+        JSONObject body = loginTarget(target, login);
+        try {
+            body.put("password", password);
+            if (identityId == null) {
+                body.put("action", "create");
+                if (target.has("package_name") && appLabel != null && !appLabel.isEmpty()) body.put("app_label", appLabel);
+            } else {
+                body.put("action", "update").put("identity_id", checkedId(identityId)).put("version", version);
+            }
+        } catch (JSONException invalid) { throw invalidReply(); }
+        JSONObject result = autofill("save", body);
+        String id = checkedId(result.optString("id"));
+        String status = result.optString("status");
+        if ((identityId != null && !identityId.equals(id))
+                || !("unchanged".equals(status) || (identityId == null ? "created" : "updated").equals(status))) {
+            throw invalidReply();
+        }
+        return result;
+    }
+
+    private JSONObject loginTarget(JSONObject target, String login) throws ApiException {
+        try { return new JSONObject(target.toString()).put("login", login); }
+        catch (JSONException invalid) { throw invalidReply(); }
+    }
+
+    JSONObject autofillBindings(String identityId) throws ApiException {
+        return autofillItems("bindings", object("identity_id", checkedId(identityId)));
+    }
+
+    JSONObject changeAppBinding(JSONObject target, String identityId, boolean bind) throws ApiException {
+        return autofill(bind ? "bind" : "unbind", withCard(target, identityId));
+    }
+
+    private JSONObject withCard(JSONObject target, String identityId) throws ApiException {
+        try { return new JSONObject(target.toString()).put("identity_id", checkedId(identityId)); }
+        catch (JSONException invalid) { throw invalidReply(); }
+    }
+
+    private JSONObject autofillItems(String operation, JSONObject body) throws ApiException {
+        JSONObject result = autofill(operation, body);
+        if (result.optJSONArray("items") == null) throw invalidReply();
+        return result;
+    }
+
+    private JSONObject autofill(String operation, JSONObject body) throws ApiException {
+        if (ServerConnection.USB_ORIGIN.equals(server.origin)) {
+            throw new ApiException(0, "WIFI_REQUIRED", "Подключите Укрытие к серверу по Wi-Fi.");
+        }
+        return request("/mobile/autofill/" + operation, body, requireSession(), null).data;
+    }
+
+    JSONObject subscribeToMail(JSONObject continuation) throws ApiException {
+        JSONObject subscription = request("/mobile/notifications/subscribe", continuation, requireSession(), null).data;
+        if (!(subscription.opt("token") instanceof String) || subscription.optString("token").isEmpty()
+                || !(subscription.opt("cursor") instanceof String) || !subscription.optString("cursor").matches("[0-9]{1,19}")) {
+            throw invalidReply();
+        }
+        return subscription;
+    }
+
+    JSONObject createCard(String label, String site, String idempotencyKey) throws ApiException {
+        if (idempotencyKey == null || !UUID.matcher(idempotencyKey).matches()) {
+            throw new ApiException(0, "INVALID_KEY", "Откройте форму создания адреса ещё раз.");
+        }
+        JSONObject body = object("label", label, "site_host",
+                site == null || site.trim().isEmpty() ? JSONObject.NULL : site.trim());
+        return request("/identities", body, requireSession(), idempotencyKey).data;
+    }
+
+    JSONObject card(String id) throws ApiException {
+        return request("/identities/" + checkedId(id), null, requireSession(), null).data;
+    }
+
+    JSONObject inbox(String cardId, String cursor) throws ApiException {
+        String path = "/messages?inbox_summary=true&limit=30&identity_id=" + checkedId(cardId) + cursorParam(cursor);
+        JSONObject result = request(path, null, requireSession(), null).data;
+        JSONArray items = result.optJSONArray("items");
+        if (items == null) throw invalidReply();
+        for (int i = 0; i < items.length(); i++) {
+            if (!belongsToInbox(items.optJSONObject(i), cardId)) throw invalidReply();
+        }
+        return result;
+    }
+
+    JSONObject message(String cardId, String messageId) throws ApiException {
+        Session current = requireSession();
+        String path = "/messages/" + checkedId(messageId);
+        JSONObject item = request(path, null, current, null).data;
+        if (!messageId.equals(item.optString("id")) || !belongsToInbox(item, checkedId(cardId))) {
+            throw new ApiException(404, "NOT_FOUND", "Письмо недоступно для этой карточки.");
+        }
+        if (!item.has("verification_code")) {
+            throw new ApiException(0, "SERVER_VERSION", "Обновите локальный сервер Укрытия до версии с поддержкой Android.");
+        }
+        if (!item.isNull("verification_code") && (!(item.opt("verification_code") instanceof String)
+                || !CODE.matcher(item.optString("verification_code")).matches())) throw invalidReply();
+        if (!item.optBoolean("read")) {
+            request(path + "/read", new JSONObject(), current, null);
+            try {
+                item.put("read", true);
+            } catch (JSONException error) {
+                throw invalidReply();
+            }
+        }
+        return item;
+    }
+
+    private static boolean belongsToInbox(JSONObject item, String id) {
+        return item != null && id.equals(item.optString("identity_id"))
+                && "in".equals(item.optString("direction")) && "inbox".equals(item.optString("state"));
+    }
+
+    synchronized void logout() throws ApiException {
+        Session old = session;
+        session = null;
+        if (old == null) return;
+        try {
+            request("/auth/logout", new JSONObject(), old, null);
+        } catch (ApiException error) {
+            if (error.status != 401) {
+                throw new ApiException(error.status, error.code,
+                        "Вы вышли на телефоне. Сервер не подтвердил завершение сеанса. Его можно отозвать в кабинете.");
+            }
+        }
+    }
+
+    private static String checkedId(String id) throws ApiException {
+        if (id == null || !UUID.matcher(id).matches()) throw invalidReply();
+        return id;
+    }
+
+    private static String cursorParam(String cursor) throws ApiException {
+        if (cursor == null || cursor.isEmpty()) return "";
+        if (cursor.length() > 256) throw invalidReply();
+        try {
+            return "&cursor=" + URLEncoder.encode(cursor, "UTF-8");
+        } catch (IOException error) {
+            throw invalidReply();
+        }
+    }
+
+    private static JSONObject object(String key1, Object value1, String key2, Object value2) throws ApiException {
+        try {
+            return new JSONObject().put(key1, value1).put(key2, value2);
+        } catch (JSONException error) {
+            throw invalidReply();
+        }
+    }
+
+    private static JSONObject object(String key, Object value) throws ApiException {
+        try {
+            return new JSONObject().put(key, value);
+        } catch (JSONException error) {
+            throw invalidReply();
+        }
+    }
+
+    private Reply request(String path, JSONObject body, Session credentials, String key) throws ApiException {
+        HttpURLConnection connection = null;
+        try {
+            connection = server.open(path);
+            connection.setInstanceFollowRedirects(false);
+            connection.setUseCaches(false);
+            connection.setConnectTimeout(6000);
+            connection.setReadTimeout(12000);
+            connection.setRequestProperty("Accept", "application/json");
+            connection.setRequestProperty("Cache-Control", "no-store");
+            connection.setRequestProperty("User-Agent", "Ukrytie-Android/1");
+            if (credentials != null) connection.setRequestProperty("Cookie", COOKIE + "=" + credentials.cookie);
+            if (body != null) {
+                connection.setRequestMethod("POST");
+                connection.setRequestProperty("Origin", server.origin);
+                connection.setRequestProperty("Content-Type", "application/json; charset=utf-8");
+                if (credentials != null) connection.setRequestProperty("X-CSRF-Token", credentials.csrf);
+                if (key != null) connection.setRequestProperty("Idempotency-Key", key);
+                byte[] bytes = body.toString().getBytes(StandardCharsets.UTF_8);
+                connection.setDoOutput(true);
+                connection.setFixedLengthStreamingMode(bytes.length);
+                try (OutputStream out = connection.getOutputStream()) {
+                    out.write(bytes);
+                }
+            }
+            int status = connection.getResponseCode();
+            if (status == 401 && credentials != null) {
+                synchronized (this) {
+                    if (session == credentials) session = null;
+                }
+            }
+            if (status < 200 || status >= 300) {
+                throw serverError(status, read(connection.getErrorStream()));
+            }
+            return new Reply(new JSONObject(read(connection.getInputStream())), connection.getHeaderField("Set-Cookie"));
+        } catch (ApiException error) {
+            throw error;
+        } catch (SSLException error) {
+            throw new ApiException(0, "CERTIFICATE", "Не удалось подтвердить сертификат сервера. Сверьте строку подключения на компьютере и проверьте дату на телефоне.");
+        } catch (IOException error) {
+            String hint = ServerConnection.USB_ORIGIN.equals(server.origin)
+                    ? "Проверьте кабель и команду adb reverse tcp:8080 tcp:8080."
+                    : "Проверьте, что телефон и компьютер в одной сети, а сервер Wi-Fi на компьютере запущен.";
+            throw new ApiException(0, "CONNECTION", "Нет связи с сервером " + server.origin + ". " + hint);
+        } catch (JSONException error) {
+            throw invalidReply();
+        } finally {
+            if (connection != null) connection.disconnect();
+        }
+    }
+
+    private static ApiException invalidReply() {
+        return new ApiException(0, "INVALID_RESPONSE", "Не удалось прочитать ответ локального сервера.");
+    }
+
+    private static ApiException serverError(int status, String text) {
+        try {
+            JSONObject detail = new JSONObject(text).getJSONObject("error");
+            return new ApiException(status, detail.getString("code"), detail.getString("message"));
+        } catch (JSONException ignored) {
+            return new ApiException(status, "HTTP_ERROR", "Локальный сервер вернул ошибку HTTP " + status + ".");
+        }
+    }
+
+    private static String read(InputStream stream) throws IOException {
+        if (stream == null) return "";
+        try (InputStream input = stream; ByteArrayOutputStream buffer = new ByteArrayOutputStream()) {
+            byte[] chunk = new byte[8192];
+            int count;
+            while ((count = input.read(chunk)) != -1) {
+                if (buffer.size() + count > MAX_RESPONSE) throw invalidReply();
+                buffer.write(chunk, 0, count);
+            }
+            return buffer.toString("UTF-8");
+        }
+    }
+}

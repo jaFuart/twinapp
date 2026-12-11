@@ -1,0 +1,151 @@
+name: ukrytie-public
+
+x-app: &app
+  build: ./server
+  init: true
+  restart: unless-stopped
+  user: "0:0"
+  entrypoint: ["python", "/opt/public/start.py"]
+  environment: &env
+    UKRYTIE_ENV: production
+    UKRYTIE_PUBLIC_URL: https://${UKRYTIE_WEB_HOST:?web hostname required}
+    UKRYTIE_ALIAS_DOMAIN: ${UKRYTIE_ALIAS_DOMAIN:?alias domain required}
+    UKRYTIE_DELETION_LEDGER: /var/lib/ukrytie/ledger
+    PYTHONPATH: /srv/ukrytie
+  secrets: [db_application, master_key]
+  volumes:
+    - ./infra/public:/opt/public:ro
+    - deletion_ledger:/var/lib/ukrytie/ledger
+  networks: [private]
+  depends_on:
+    migrate: {condition: service_completed_successfully}
+
+services:
+  db:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    entrypoint: ["sh", "/opt/db-entry.sh"]
+    environment: {POSTGRES_DB: ukrytie}
+    secrets: [db_admin, db_application, db_lookup]
+    volumes:
+      - database:/var/lib/postgresql/data
+      - ./infra/public/db-entry.sh:/opt/db-entry.sh:ro
+      - ./infra/public/init-db.sh:/docker-entrypoint-initdb.d/init-roles.sh:ro
+    networks: [private]
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "postgres", "-d", "ukrytie"]
+      interval: 3s
+      timeout: 3s
+      retries: 30
+  migrate:
+    <<: *app
+    restart: "no"
+    command: ["python", "/opt/public/migrate.py"]
+    depends_on:
+      db: {condition: service_healthy}
+  api:
+    <<: *app
+    command: ["uvicorn", "app.main:app", "--uds", "/run/ukrytie-http/api.sock", "--proxy-headers", "--forwarded-allow-ips", "*", "--no-access-log"]
+    volumes:
+      - ./infra/public:/opt/public:ro
+      - deletion_ledger:/var/lib/ukrytie/ledger
+      - http_socket:/run/ukrytie-http
+  web:
+    build:
+      context: ./web
+      additional_contexts: {chromium_extension: ./extension}
+      args: {UKRYTIE_WEB_ORIGIN: "https://${UKRYTIE_WEB_HOST:?web hostname required}"}
+    restart: unless-stopped
+    environment:
+      UKRYTIE_WEB_HOST: ${UKRYTIE_WEB_HOST:?web hostname required}
+    ports: ["443:443"]
+    volumes:
+      - ./infra/public/web.conf.template:/etc/nginx/templates/default.conf.template:ro
+      - ${UKRYTIE_DEPLOY_DIR:?deployment directory required}/web-tls:/web-tls:ro
+      - http_socket:/run/ukrytie-http:ro
+    networks: [web_edge]
+    depends_on: [api]
+  ingress:
+    <<: *app
+    command: ["python", "-m", "app.mail_ingress"]
+    environment:
+      <<: *env
+      UKRYTIE_INGRESS_BIND: 0.0.0.0
+      UKRYTIE_SCAN_PROFILE: public
+      UKRYTIE_PAUSE_INBOUND: ${UKRYTIE_PAUSE_INBOUND:-0}
+    networks: [private, scan]
+  worker:
+    <<: *app
+    command: ["python", "-m", "app.worker"]
+    environment:
+      <<: *env
+      UKRYTIE_SMTP_MODE: provider
+      UKRYTIE_SMTP_PROVIDER_APPROVED: ${UKRYTIE_SMTP_PROVIDER_APPROVED:-0}
+      UKRYTIE_SMTP_HOST: ${UKRYTIE_SMTP_HOST:?SMTP submission hostname required}
+      UKRYTIE_SMTP_PORT: ${UKRYTIE_SMTP_PORT:?SMTP submission port required}
+      UKRYTIE_SMTP_ALLOWED_ENDPOINT: ${UKRYTIE_SMTP_ALLOWED_ENDPOINT:?approved submission endpoint required}
+      UKRYTIE_PAUSE_OUTBOUND: ${UKRYTIE_PAUSE_OUTBOUND:-0}
+    secrets: [db_application, master_key, smtp_username, smtp_password]
+    networks: [private, smtp_egress]
+  mx:
+    build: {context: ./infra/staging, target: mx}
+    restart: unless-stopped
+    entrypoint: ["sh", "/opt/mx-start.sh"]
+    environment:
+      UKRYTIE_MX_HOST: ${UKRYTIE_MX_HOST:?MX hostname required}
+      UKRYTIE_ALIAS_DOMAIN: ${UKRYTIE_ALIAS_DOMAIN:?alias domain required}
+    secrets: [db_lookup]
+    volumes:
+      - mx_queue:/var/spool/postfix
+      - ./infra/public/mx-start.sh:/opt/mx-start.sh:ro
+      - ${UKRYTIE_DEPLOY_DIR:?deployment directory required}/mx-tls:/mx-tls:ro
+    ports: ["25:25"]
+    networks: [mx_edge, private, scan]
+    depends_on:
+      migrate: {condition: service_completed_successfully}
+      ingress: {condition: service_started}
+      rspamd: {condition: service_started}
+      clamav: {condition: service_healthy}
+    logging: {driver: "none"}
+  rspamd:
+    build: {context: ./infra/staging, target: scanner}
+    restart: unless-stopped
+    networks: [scan, scanner_dns]
+    depends_on: [clamav]
+    logging: {driver: "none"}
+  clamav:
+    build: {context: ./infra/staging, target: antivirus}
+    restart: unless-stopped
+    entrypoint: ["sh", "/opt/clam-start.sh"]
+    volumes:
+      - ./infra/public/clam-start.sh:/opt/clam-start.sh:ro
+      - ./infra/public/clamd.conf:/etc/clamav/clamd.conf:ro
+      - ${UKRYTIE_DEPLOY_DIR:?deployment directory required}/clamdb:/var/lib/clamav:ro
+    networks: [scan]
+    healthcheck:
+      test: ["CMD-SHELL", "bash -ec 'exec 3<>/dev/tcp/127.0.0.1/3310; echo nPING >&3; read -r reply <&3; test \"$$reply\" = PONG'"]
+      interval: 10s
+      timeout: 4s
+      start_period: 120s
+      retries: 10
+
+secrets:
+  db_admin: {file: "${UKRYTIE_DEPLOY_DIR:?deployment directory required}/secrets/db_admin"}
+  db_application: {file: "${UKRYTIE_DEPLOY_DIR:?deployment directory required}/secrets/db_application"}
+  db_lookup: {file: "${UKRYTIE_DEPLOY_DIR:?deployment directory required}/secrets/db_lookup"}
+  master_key: {file: "${UKRYTIE_DEPLOY_DIR:?deployment directory required}/secrets/master_key"}
+  smtp_username: {file: "${UKRYTIE_DEPLOY_DIR:?deployment directory required}/secrets/smtp_username"}
+  smtp_password: {file: "${UKRYTIE_DEPLOY_DIR:?deployment directory required}/secrets/smtp_password"}
+networks:
+  private: {internal: true}
+  scan: {internal: true}
+  web_edge: {}
+  mx_edge: {}
+  smtp_egress: {}
+  scanner_dns: {}
+volumes:
+  database:
+  mx_queue:
+  deletion_ledger:
+  http_socket:
+
