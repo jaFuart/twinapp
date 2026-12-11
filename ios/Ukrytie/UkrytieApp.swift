@@ -8,7 +8,7 @@ struct UkrytieApp: App {
 
     var body: some Scene {
         WindowGroup {
-            Group {
+            ZStack {
                 if account.stage == .vault, let client = account.client {
                     CardsScreen(client: client)
                         .id(ObjectIdentifier(client))
@@ -86,7 +86,14 @@ final class AppAccount: ObservableObject {
         guard url.scheme?.lowercased() == "ukrytie" else { return }
         guard stage != .vault else { needsSignOut = true; return }
         do {
-            let target = try Pairing(url.absoluteString)
+            guard let link = URLComponents(url: url, resolvingAgainstBaseURL: false),
+                  link.host?.lowercased() == "connect", link.path.isEmpty || link.path == "/",
+                  link.user == nil, link.password == nil, link.port == nil, link.fragment == nil,
+                  let items = link.queryItems, items.count == 1, items[0].name == "url",
+                  let address = items[0].value, address.hasPrefix("https://") else {
+                throw APIError.invalidPairing
+            }
+            let target = try Pairing(address)
             editPairing()
             input = target.savedValue
         } catch {
