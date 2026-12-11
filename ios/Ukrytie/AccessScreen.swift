@@ -39,6 +39,10 @@ struct AccessScreen: View {
                     if let candidate = try? Pairing(account.input) {
                         Label(candidate.origin, systemImage: "server.rack")
                             .font(.footnote).foregroundStyle(.secondary)
+                            .accessibilityElement(children: .ignore)
+                            .accessibilityLabel("Сервер для подключения")
+                            .accessibilityValue(Text(verbatim: candidate.origin))
+                            .accessibilityIdentifier("pair.preview")
                     }
                 } header: { Text("Строка подключения") }
                   footer: { Text("Вставьте строку с компьютера или отсканируйте QR-код обычной камерой iPhone.") }

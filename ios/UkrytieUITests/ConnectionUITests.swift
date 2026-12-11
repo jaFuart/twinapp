@@ -23,17 +23,20 @@ final class ConnectionUITests: XCTestCase {
         guard #available(iOS 16.4, *) else { throw XCTSkip("Opening test URLs requires iOS 16.4.") }
         let app = XCUIApplication()
         let local = "https://192.168.1.20:8443"
-        var link = URLComponents()
-        link.scheme = "ukrytie"
-        link.host = "connect"
-        link.queryItems = [URLQueryItem(name: "url", value: local + "#" + String(repeating: "a", count: 64))]
-        app.open(try XCTUnwrap(link.url))
-        XCTAssertTrue(app.staticTexts[local].waitForExistence(timeout: 10))
-        XCTAssertTrue(app.buttons["pair.connect"].isEnabled)
-        XCTAssertFalse(app.buttons["account.login"].exists)
+        let link = try XCTUnwrap(URL(string: "ukrytie://connect?url=https%3A%2F%2F192.168.1.20%3A8443%23"
+            + String(repeating: "a", count: 64)))
+        let preview = app.descendants(matching: .any).matching(identifier: "pair.preview").firstMatch
+        let connect = app.buttons["pair.connect"]
+        app.launch()
+        XCTAssertTrue(connect.waitForExistence(timeout: 10), "Pairing form did not launch")
+        app.open(link)
+        XCTAssertTrue(preview.waitForExistence(timeout: 15), "The QR link did not produce a server preview")
+        XCTAssertEqual(preview.value as? String, local, "The preview showed a different server")
+        XCTAssertTrue(connect.exists && connect.isEnabled, "Connecting must require a tap after scanning")
+        XCTAssertFalse(app.buttons["account.login"].exists, "Opening a link unexpectedly left the consent screen")
         app.terminate()
         app.launch()
-        XCTAssertTrue(app.buttons["pair.connect"].waitForExistence(timeout: 10))
-        XCTAssertFalse(app.buttons["pair.connect"].isEnabled)
+        XCTAssertTrue(connect.waitForExistence(timeout: 10), "An unconfirmed server was persisted")
+        XCTAssertFalse(preview.exists, "An unconfirmed preview survived relaunch")
     }
 }
