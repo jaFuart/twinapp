@@ -1,0 +1,10 @@
+xcuserdata/
+DerivedData/
+build/
+*.xcresult
+*.xcarchive
+UkrytieTests/GeneratedTestGateway.json
+*.ipa
+*.p12
+*.mobileprovision
+*.xcuserstate

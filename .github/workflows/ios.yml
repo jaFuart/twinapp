@@ -1,0 +1,103 @@
+name: iOS
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'ios/**'
+      - '.github/workflows/ios.yml'
+      - 'server/app/**'
+      - 'server/migrations/**'
+      - 'server/requirements.txt'
+      - 'infra/wifi/certificate.py'
+  pull_request:
+    paths:
+      - 'ios/**'
+      - '.github/workflows/ios.yml'
+      - 'server/app/**'
+      - 'server/migrations/**'
+      - 'server/requirements.txt'
+      - 'infra/wifi/certificate.py'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ios-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: iPhone build and tests
+    runs-on: macos-15
+    timeout-minutes: 30
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_16.4.app/Contents/Developer
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-python@a309ff8b426b58ec0e2a45f0f869d46889d02405 # v6.2.0
+        with:
+          python-version: '3.12'
+
+      - name: Start local HTTPS test server
+        run: bash ios/ci/start-test-gateway.sh
+
+      - name: Test on iPhone 16
+        env:
+          TEST_RUNNER_UKRYTIE_EXPECT_GATEWAY: '1'
+        run: |
+          xcodebuild -version
+          xcodebuild -quiet test \
+            -project ios/Ukrytie.xcodeproj -scheme Ukrytie -configuration Debug \
+            -destination 'platform=iOS Simulator,name=iPhone 16,OS=18.5' \
+            -parallel-testing-enabled NO \
+            -derivedDataPath "$RUNNER_TEMP/ios-build" \
+            -resultBundlePath "$RUNNER_TEMP/Ukrytie.xcresult"
+          xcrun xcresulttool get test-results tests --format json --path "$RUNNER_TEMP/Ukrytie.xcresult" \
+            | jq -e '[.. | objects | select(.nodeType == "Test Case" and (.nodeIdentifier // "" | contains("GatewayIntegrationTests/")))] | length > 0 and all(.[]; .result == "Passed")'
+
+      - name: Compile for iPhone
+        run: |
+          xcodebuild -quiet build \
+            -project ios/Ukrytie.xcodeproj -scheme Ukrytie -configuration Release \
+            -destination 'generic/platform=iOS' -derivedDataPath "$RUNNER_TEMP/ios-build" \
+            CODE_SIGNING_ALLOWED=NO
+
+      - name: Package iOS Simulator app
+        run: |
+          xcodebuild -quiet build \
+            -project ios/Ukrytie.xcodeproj -scheme Ukrytie -configuration Release \
+            -destination 'generic/platform=iOS Simulator' -derivedDataPath "$RUNNER_TEMP/ios-build"
+          app="$RUNNER_TEMP/ios-build/Build/Products/Release-iphonesimulator/Ukrytie.app"
+          test -x "$app/Ukrytie"
+          ditto -c -k --keepParent "$app" "$RUNNER_TEMP/Ukrytie-iOS-Simulator.zip"
+
+      - name: Upload simulator app
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
+        with:
+          name: Ukrytie-iOS-Simulator
+          path: ${{ runner.temp }}/Ukrytie-iOS-Simulator.zip
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 14
+
+      - name: Package test report
+        if: ${{ !cancelled() }}
+        run: |
+          if [[ -d "$RUNNER_TEMP/Ukrytie.xcresult" ]]; then
+            ditto -c -k --keepParent "$RUNNER_TEMP/Ukrytie.xcresult" "$RUNNER_TEMP/Ukrytie-Tests.zip"
+          fi
+
+      - name: Upload test report
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
+        with:
+          name: Ukrytie-iOS-Tests
+          path: ${{ runner.temp }}/Ukrytie-Tests.zip
+          if-no-files-found: ignore
+          compression-level: 0
+          retention-days: 7

@@ -10,14 +10,16 @@ from test_platform import API, PASSWORD, account, station
 from test_registration_code import deliver
 
 
-def test_android_session_can_be_recognized_and_revoked(station):
+@pytest.mark.parametrize(("agent", "name"), [("Ukrytie-Android/1", "Укрытие для Android"),
+                                             ("Ukrytie-iOS/1", "Укрытие для iOS")])
+def test_mobile_session_can_be_recognized_and_revoked(station, agent, name):
     email = "mobile-session@private.test"
     owner = account(station, email)
-    with TestClient(app, base_url=PUBLIC_URL, headers={"Origin": PUBLIC_URL, "User-Agent": "Ukrytie-Android/1"}) as phone:
+    with TestClient(app, base_url=PUBLIC_URL, headers={"Origin": PUBLIC_URL, "User-Agent": agent}) as phone:
         assert phone.get(API + "/identities").status_code == 401
         assert phone.post(API + "/auth/login", json={"email": email, "password": PASSWORD}).status_code == 200
         devices = owner.get(API + "/me/sessions").json()["items"]
-        mobile = next(item for item in devices if item["name"] == "Укрытие для Android")
+        mobile = next(item for item in devices if item["name"] == name)
         assert not mobile["current"] and any(item["current"] and item["name"] == "Браузер" for item in devices)
         assert phone.get(API + "/identities").status_code == 200
         assert owner.delete(API + "/me/sessions/" + mobile["id"]).status_code == 200

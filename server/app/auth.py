@@ -170,7 +170,8 @@ def stepped_user(request: Request, user: User = Depends(current_user)) -> User:
 def new_session(db, user, request, response):
     raw = secrets.token_urlsafe(32)
     ua = request.headers.get("user-agent", "").lower()
-    clients = (("ukrytie-android/", "Укрытие для Android"), ("edg", "Edge"), ("firefox", "Firefox"),
+    clients = (("ukrytie-android/", "Укрытие для Android"), ("ukrytie-ios/", "Укрытие для iOS"),
+               ("edg", "Edge"), ("firefox", "Firefox"),
                ("chrome", "Chrome"), ("safari", "Safari"))
     device_name = next((name for marker, name in clients if marker in ua), "Браузер")
     # A completed Android login is fresh authentication for the autofill picker only.
