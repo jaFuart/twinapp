@@ -113,7 +113,7 @@ jobs:
           test "$(plutil -extract CFBundleSupportedPlatforms.0 raw "$plist")" = iPhoneSimulator
           test "$(plutil -extract CFBundleExecutable raw "$plist")" = Ukrytie
           test -x "$app/Ukrytie"
-          xcrun lipo -verify_arch arm64 "$app/Ukrytie"
+          xcrun lipo "$app/Ukrytie" -verify_arch arm64
           cd "$RUNNER_TEMP"
           archive=Ukrytie-iOS-Simulator.zip
           ditto -c -k --keepParent "$app" "$archive"
