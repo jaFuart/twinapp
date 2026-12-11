@@ -19,7 +19,17 @@
 
 GitHub Actions запускает тесты iPhone-интерфейса и сетевого клиента, поднимает временный HTTPS-сервер с тестовым аккаунтом и компилирует Release для симулятора и iPhone. Ключи Apple для этой проверки не требуются. [Конфигурация проверки](../.github/workflows/ios.yml)
 
-## Собрать IPA для физического iPhone
+## Установить на свой iPhone с Windows
+
+Для личного теста достаточно обычного Apple Account, iPhone с iOS 16 или новее и USB-кабеля для первого подключения. Подпись создаётся при установке. Срок действия бесплатного профиля — семь дней. [Условия Apple](https://developer.apple.com/support/compare-memberships/)
+
+1. В **Actions → iOS device IPA → Run workflow** выберите `main` и режим `local`. Ссылка на черновик в приватном репозитории появится в сводке запуска. Скачайте из него `Ukrytie-unsigned.ipa` на компьютер. Если файл уже скачан, переходите к следующему шагу.
+2. Установите на Windows настольные версии iTunes и iCloud по ссылкам на странице загрузки сторонней программы Sideloadly, затем саму программу. [Сайт Sideloadly](https://sideloadly.io/)
+3. Подключите разблокированный iPhone по USB и подтвердите доверие компьютеру. Выберите iPhone в Sideloadly, перетащите IPA в окно, укажите свой Apple Account и нажмите **Start**. Вход и подтверждение выполняются на компьютере. Установка завершается сообщением **Done**.
+4. На iPhone в **Настройки → Конфиденциальность и безопасность → Режим разработчика** включите режим разработчика и подтвердите его после перезагрузки. Если iPhone запросит доверие разработчику, выберите свой аккаунт в **Настройки → Основные → VPN и управление устройством** и подтвердите доверие. [Инструкция Sideloadly](https://sideloadly.io/faq)
+5. Отсоедините кабель и [подключите iPhone к серверу по Wi-Fi](#подключить-iphone). Для продления подписи повторите установку с тем же аккаунтом и идентификатором приложения или настройте автоматическое обновление в Sideloadly.
+
+## Подписать IPA в Actions через Apple Developer Program
 
 Для установки на зарегистрированный iPhone подготовьте сертификат **Apple Distribution** с приватным ключом и действующий профиль **Ad Hoc** с явным App ID и устройством тестировщика. Идентификатор приложения и команда подписи берутся из профиля. [Подготовка профиля в Apple Developer](https://developer.apple.com/help/account/provisioning-profiles/create-an-ad-hoc-provisioning-profile/)
 
@@ -29,4 +39,4 @@ GitHub Actions запускает тесты iPhone-интерфейса и се
 - `IOS_DISTRIBUTION_PASSWORD` — пароль этого файла.
 - `IOS_ADHOC_PROFILE` — содержимое файла `.mobileprovision`, закодированное в Base64.
 
-Запустите **Actions → iOS device IPA → Run workflow** на ветке `main`. Скачайте **Ukrytie-iPhone**, распакуйте `Ukrytie.ipa` и установите на зарегистрированное устройство через Xcode или Apple Configurator. [Конфигурация сборки IPA](../.github/workflows/ios-device.yml) · [Установка на зарегистрированное устройство](https://developer.apple.com/documentation/xcode/distributing-apps-to-your-development-devices)
+Запустите **Actions → iOS device IPA → Run workflow** на ветке `main` в режиме `ad-hoc`. Скачайте **Ukrytie-iPhone**, распакуйте `Ukrytie.ipa` и установите на зарегистрированное устройство через Xcode или Apple Configurator. [Конфигурация сборки IPA](../.github/workflows/ios-device.yml) · [Установка на зарегистрированное устройство](https://developer.apple.com/documentation/xcode/distributing-apps-to-your-development-devices)

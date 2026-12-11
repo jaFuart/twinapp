@@ -1,13 +1,69 @@
 name: iOS device IPA
 on:
   workflow_dispatch:
+    inputs:
+      signing:
+        description: Sign with Apple Distribution or prepare an IPA to sign locally
+        type: choice
+        required: true
+        default: ad-hoc
+        options:
+          - ad-hoc
+          - local
 
 permissions:
   contents: read
 
 jobs:
+  personal:
+    name: Build iPhone IPA for local signing
+    if: github.ref == 'refs/heads/main' && github.event.repository.private && inputs.signing == 'local'
+    permissions:
+      contents: write
+    runs-on: macos-15
+    timeout-minutes: 15
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_16.4.app/Contents/Developer
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+      - name: Compile and verify iPhone release
+        run: |
+          xcodebuild -quiet build \
+            -project ios/Ukrytie.xcodeproj -scheme Ukrytie -configuration Release \
+            -destination 'generic/platform=iOS' -derivedDataPath "$RUNNER_TEMP/ios-build" \
+            CODE_SIGNING_ALLOWED=NO
+          app="$RUNNER_TEMP/ios-build/Build/Products/Release-iphoneos/Ukrytie.app"
+          test "$(plutil -extract CFBundleSupportedPlatforms.0 raw "$app/Info.plist")" = iPhoneOS
+          test "$(plutil -extract CFBundleIdentifier raw "$app/Info.plist")" = ru.ukrytie.ios
+          test -x "$app/Ukrytie"
+          xcrun lipo "$app/Ukrytie" -verify_arch arm64
+          test ! -e "$app/embedded.mobileprovision"
+          test ! -e "$app/_CodeSignature"
+          cd "$RUNNER_TEMP"
+          mkdir Payload
+          ditto "$app" Payload/Ukrytie.app
+          zip -qry Ukrytie-unsigned.ipa Payload
+          unzip -tq Ukrytie-unsigned.ipa
+          shasum -a 256 Ukrytie-unsigned.ipa | tee Ukrytie-unsigned.ipa.sha256
+          cat Ukrytie-unsigned.ipa.sha256 >> "$GITHUB_STEP_SUMMARY"
+      - name: Save unsigned IPA in a private draft
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cd "$RUNNER_TEMP"
+          tag="ios-local-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
+          gh release create "$tag" Ukrytie-unsigned.ipa Ukrytie-unsigned.ipa.sha256 \
+            --repo "$GITHUB_REPOSITORY" --draft --target "$GITHUB_SHA" \
+            --title "iPhone · local signing · build $GITHUB_RUN_NUMBER" \
+            --notes "Sign this IPA locally before installation. See docs/ios.md."
+          gh release view "$tag" --repo "$GITHUB_REPOSITORY" --json isDraft,assets,url > draft.json
+          jq -e '.isDraft and ([.assets[].name] | contains(["Ukrytie-unsigned.ipa","Ukrytie-unsigned.ipa.sha256"]))' draft.json
+          jq -r '.url' draft.json >> "$GITHUB_STEP_SUMMARY"
+
   sign:
-    if: github.ref == 'refs/heads/main'
+    if: github.ref == 'refs/heads/main' && inputs.signing == 'ad-hoc'
     runs-on: macos-15
     timeout-minutes: 20
     env:
