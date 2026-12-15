@@ -11,12 +11,12 @@ import {
   PhoneOff,
   LogOut,
 } from "lucide-react";
-import { api } from "./data";
+import { api, setCsrf } from "./data";
 import type { Actions } from "./detail";
 import { Toggle, Modal } from "./ui";
 import { OrdersHistory } from "./orders";
 import { ExtensionSettings } from "./extension";
-import { VaultAccess } from "./vault-access";
+import { lockVault, VaultAccess } from "./vault-access";
 
 export function Plans(a: Actions & { login: () => void }) {
   const cat = a.space.catalog;
@@ -189,6 +189,9 @@ export function Settings(
     [status, setStatus] = useState("active");
   const [action, setAction] = useState(""),
     [password, setPassword] = useState(""),
+    [nextPassword, setNextPassword] = useState(""),
+    [repeatPassword, setRepeatPassword] = useState(""),
+    [extensionRevision, setExtensionRevision] = useState(0),
     [code, setCode] = useState(""),
     [confirmed, confirm] = useState(false),
     [result, setResult] = useState(""),
@@ -216,6 +219,8 @@ export function Settings(
     }
     setAction(value);
     setPassword("");
+    setNextPassword("");
+    setRepeatPassword("");
     setCode("");
     setResult("");
     setError("");
@@ -252,6 +257,23 @@ export function Settings(
   async function secure(e: FormEvent) {
     e.preventDefault();
     run(async () => {
+      if (action === "password") {
+        if (nextPassword !== repeatPassword) throw Error("Новые пароли не совпадают.");
+        if (nextPassword === password) throw Error("Новый пароль должен отличаться от текущего.");
+        const session = await api<{ csrf_token: string }>("/me/password", "POST", {
+          password, new_password: nextPassword, code: code || null,
+        });
+        setCsrf(session.csrf_token);
+        lockVault();
+        setPassword("");
+        setNextPassword("");
+        setRepeatPassword("");
+        setCode("");
+        setExtensionRevision((value) => value + 1);
+        setResult("Пароль изменён. Остальные сеансы завершены. Если вы пользуетесь расширением, подключите его заново.");
+        await refresh();
+        return;
+      }
       if (mfaToken) {
         const r = await api<{ recovery_codes: string[] }>(
           "/me/mfa/confirm",
@@ -322,7 +344,7 @@ export function Settings(
   }
   return (
     <div className="settings-stack">
-      <ExtensionSettings demo={a.demo} notify={a.notify} />
+      <ExtensionSettings key={extensionRevision} demo={a.demo} notify={a.notify} />
       {!a.demo && (
         <section className="panel">
           <div className="panel-heading">
@@ -450,14 +472,18 @@ export function Settings(
           </div>
         ))}
         {!a.demo && (
-          <button
-            className="btn secondary"
-            onClick={() => run(a.logout)}
-            disabled={busy}
-          >
-            <LogOut size={15} />
-            Выйти из аккаунта
-          </button>
+          <div className="detail-actions">
+            {status === "active" && (
+              <button className="btn secondary" onClick={() => start("password")} disabled={busy}>
+                <KeyRound size={15} />
+                Сменить пароль
+              </button>
+            )}
+            <button className="btn secondary" onClick={() => run(a.logout)} disabled={busy}>
+              <LogOut size={15} />
+              Выйти из аккаунта
+            </button>
+          </div>
         )}
       </section>
       <section className="panel">
@@ -488,28 +514,39 @@ export function Settings(
       {action && (
         <Modal
           title={
-            action === "mfa"
-              ? "Двухфакторная защита"
-              : action === "export"
-                ? "Экспорт данных"
-                : action === "delete"
-                  ? "Удаление аккаунта"
-                  : "Отмена удаления"
+            action === "password"
+              ? "Сменить пароль аккаунта"
+              : action === "mfa"
+                ? "Двухфакторная защита"
+                : action === "export"
+                  ? "Экспорт данных"
+                  : action === "delete"
+                    ? "Удаление аккаунта"
+                    : "Отмена удаления"
           }
           onClose={() => {
-            if (!busy) setAction("");
+            if (!busy) start("");
           }}
         >
           {result ? (
             <div className="form">
               <p>{result}</p>
               {codes.length > 0 && <pre>{codes.join("\n")}</pre>}
-              <button className="btn primary" onClick={() => setAction("")}>
+              <button className="btn primary" onClick={() => start("")}>
                 Готово
               </button>
             </div>
           ) : (
             <form className="form" onSubmit={secure}>
+              {action === "password" && (
+                <>
+                  <input type="hidden" autoComplete="username" value={a.space.email} />
+                  <p className="notice">
+                    Вы останетесь в этом браузере. Твин завершит остальные сеансы и отключит
+                    расширения. Ключ хранилища и пароли сайтов сохранятся.
+                  </p>
+                </>
+              )}
               {secret ? (
                 <>
                   <p>Добавьте этот ключ в приложение-аутентификатор.</p>
@@ -517,7 +554,7 @@ export function Settings(
                 </>
               ) : (
                 <label>
-                  Подтвердите пароль
+                  {action === "password" ? "Текущий пароль" : "Подтвердите пароль"}
                   <input
                     type="password"
                     autoComplete="current-password"
@@ -527,9 +564,25 @@ export function Settings(
                   />
                 </label>
               )}
+              {action === "password" && (
+                <>
+                  <label>
+                    Новый пароль
+                    <input type="password" autoComplete="new-password" required
+                      minLength={12} maxLength={1024} placeholder="Не менее 12 символов"
+                      value={nextPassword} onChange={(e) => setNextPassword(e.target.value)} />
+                  </label>
+                  <label>
+                    Повторите новый пароль
+                    <input type="password" autoComplete="new-password" required
+                      minLength={12} maxLength={1024}
+                      value={repeatPassword} onChange={(e) => setRepeatPassword(e.target.value)} />
+                  </label>
+                </>
+              )}
               {(mfa || secret) && (
                 <label>
-                  Одноразовый код
+                  {action === "password" ? "Код из приложения или резервный код" : "Одноразовый код"}
                   <input
                     autoComplete="one-time-code"
                     required
@@ -549,9 +602,9 @@ export function Settings(
                   Я понимаю, что доступ к адресам и письмам будет закрыт.
                 </label>
               )}
-              {error && <p className="error">{error}</p>}
+              {error && <p className="error" role="alert">{error}</p>}
               <button className="btn primary" disabled={busy}>
-                {busy ? "Подождите…" : "Подтвердить"}
+                {busy ? "Подождите…" : action === "password" ? "Сохранить пароль" : "Подтвердить"}
               </button>
             </form>
           )}

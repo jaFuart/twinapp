@@ -65,6 +65,10 @@ class Step(Input):
     code: str | None = Field(default=None, max_length=64)
 
 
+class ChangePassword(Step):
+    new_password: str = Field(min_length=12, max_length=1024)
+
+
 class Code(Input):
     code: str = Field(min_length=1, max_length=64)
 
@@ -359,15 +363,20 @@ def revoke_extensions(db: Session, owner_id: str):
     db.execute(delete(ExtensionPairing).where(ExtensionPairing.user_id == owner_id))
 
 
+def replace_password(db: Session, user: User, password: str):
+    user.password_hash = password_hash(password)
+    db.flush()
+    revoke_extensions(db, user.id)
+    db.execute(delete(Device).where(Device.user_id == user.id))
+    db.execute(delete(Challenge).where(Challenge.user_id == user.id))
+    delivery(db, user, secret_field(user, "email"), "Пароль изменён", "Пароль вашего аккаунта в Твине изменён. Все прежние сессии завершены.")
+
+
 @router.post("/auth/password-reset/confirm")
 def confirm_reset(body: NewPassword, db: Session = Depends(get_db)):
     ticket = consume(db, body.token, "reset")
     user = db.scalar(select(User).where(User.id == ticket.user_id).with_for_update())
-    user.password_hash = password_hash(body.password)
-    revoke_extensions(db, user.id)
-    db.execute(delete(Device).where(Device.user_id == user.id))
-    db.execute(delete(Challenge).where(Challenge.user_id == user.id, Challenge.id != ticket.id))
-    delivery(db, user, secret_field(user, "email"), "Пароль изменён", "Пароль вашего аккаунта в Твине изменён. Все прежние сессии завершены.")
+    replace_password(db, user, body.password)
     db.commit()
     return {"changed": True}
 
@@ -377,6 +386,26 @@ def verify_step(db, user, body: Step):
     if not password_matches(body.password, user.password_hash):
         fail(403, "BAD_CREDENTIALS", "Проверьте пароль")
     verify_factor(db, user, body.code)
+
+
+@router.post("/me/password")
+def change_password(body: ChangePassword, request: Request, response: Response,
+                    user: User = Depends(current_user), db: Session = Depends(get_db)):
+    owner_id, session_id = user.id, request.state.session.id
+    rate(db, "step-up", owner_id, 12, 900)
+    # The rate limiter commits. Confirm the session is still valid under the account lock.
+    owner = db.scalar(select(User).where(User.id == owner_id, User.status == "active")
+                      .with_for_update().execution_options(populate_existing=True))
+    if not owner or not db.scalar(select(Device.id).where(
+            Device.id == session_id, Device.user_id == owner_id,
+            Device.created_at > now() - SESSION_LIFETIME, Device.last_seen_at > now() - SESSION_IDLE_TTL
+    ).with_for_update()):
+        fail(401, "AUTH_REQUIRED", "Войдите в аккаунт снова")
+    if body.password == body.new_password:
+        fail(422, "PASSWORD_UNCHANGED", "Новый пароль должен отличаться от текущего")
+    verify_step(db, owner, body)
+    replace_password(db, owner, body.new_password)
+    return new_session(db, owner, request, response)
 
 
 @router.post("/auth/step-up")
