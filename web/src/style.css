@@ -1167,6 +1167,11 @@ select {
   vertical-align: middle;
   margin-right: 5px;
 }
+.mail-status {
+  margin: 0 0 18px;
+  background: #fff5df;
+  color: #704b16;
+}
 .error {
   background: #fff0ee;
   color: #9e3f36;

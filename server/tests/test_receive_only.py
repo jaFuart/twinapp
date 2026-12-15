@@ -60,6 +60,25 @@ def test_receive_only_invite_and_mailbox(station, monkeypatch):
         assert len(db.scalars(select(User)).all()) == 1
 
 
+def test_private_inbox_status_before_and_after_sign_in(station, monkeypatch):
+    payload = invite(station, monkeypatch)
+    monkeypatch.setenv("UKRYTIE_PAUSE_INBOUND", "1")
+    client = browser()
+    assert client.get(API + "/auth/methods").json() == {
+        "email": False, "invitation": True, "inbound_paused": True}
+    login = client.post(API + "/auth/invitation", json=payload).json()["login"]
+    signed_in = client.post(API + "/auth/login", json={"email": login, "password": PASSWORD})
+    client.headers["X-CSRF-Token"] = signed_in.json()["csrf_token"]
+    state = client.get(API + "/me/forwarding").json()
+    assert state["inbound_paused"] and state["outbound_paused"]
+    card = client.post(API + "/identities", json={"label": "Тестовый адрес"}).json()
+    assert card["email_alias"]["address"]
+    monkeypatch.setenv("UKRYTIE_PAUSE_INBOUND", "0")
+    assert "inbound_paused" not in client.get(API + "/auth/methods").json()
+    state = client.get(API + "/me/forwarding").json()
+    assert "inbound_paused" not in state and state["outbound_paused"]
+
+
 def test_receive_only_guards_expiry_and_concurrency(station, monkeypatch):
     endpoint = API + "/auth/invitation"
     monkeypatch.setenv("UKRYTIE_PILOT_INVITES", "0")

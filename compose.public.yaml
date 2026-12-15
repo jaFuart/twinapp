@@ -49,6 +49,7 @@ services:
     <<: *app
     environment:
       <<: *env
+      UKRYTIE_PAUSE_INBOUND: ${UKRYTIE_PAUSE_INBOUND:-0}
       UKRYTIE_PILOT_INVITES: ${UKRYTIE_PILOT_INVITES:-0}
     command: ["uvicorn", "app.main:app", "--uds", "/run/ukrytie-http/api.sock", "--proxy-headers", "--forwarded-allow-ips", "*", "--no-access-log"]
     volumes:

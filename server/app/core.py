@@ -31,6 +31,10 @@ def fail(status: int, code: str, message: str, **details):
     raise HTTPException(status, detail={"code": code, "message": message, "details": details})
 
 
+def inbound_paused() -> bool:
+    return os.getenv("UKRYTIE_PAUSE_INBOUND", "0") == "1"
+
+
 def outbound_paused() -> bool:
     return os.getenv("UKRYTIE_PAUSE_OUTBOUND", "0") == "1"
 

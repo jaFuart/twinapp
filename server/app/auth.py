@@ -16,7 +16,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from .core import (
-    ALIAS_DOMAIN, PUBLIC_URL, digest, fail, normalize_email, now, open_seal,
+    ALIAS_DOMAIN, PUBLIC_URL, digest, fail, inbound_paused, normalize_email, now, open_seal,
     outbound_paused, password_hash, password_matches, seal, uid,
 )
 from .db import get_db
@@ -105,7 +105,7 @@ def invitations_enabled():
 
 def require_outbound():
     if outbound_paused():
-        fail(503, "OUTBOUND_PAUSED", "Отправка писем выключена. Доступны вход и приём писем на созданные адреса.")
+        fail(503, "OUTBOUND_PAUSED", "Отправка писем временно отключена. Вы можете войти по логину и паролю.")
 
 
 def delivery(db, user, recipient, subject, body):
@@ -242,7 +242,8 @@ def recovery_codes(db, user):
 
 @router.get("/auth/methods")
 def methods():
-    return {"email": not outbound_paused(), "invitation": invitations_enabled()}
+    return {"email": not outbound_paused(), "invitation": invitations_enabled(),
+            **({"inbound_paused": True} if inbound_paused() else {})}
 
 
 @router.post("/auth/invitation")
@@ -480,7 +481,8 @@ def refresh_codes(user: User = Depends(stepped_user), db: Session = Depends(get_
 def forwarding(user: User = Depends(current_user), db: Session = Depends(get_db)):
     ticket = db.scalar(select(Challenge).where(Challenge.user_id == user.id, Challenge.kind == "forwarding", Challenge.expires_at > now()))
     return {"address": secret_field(user, "forwarding"), "pending_address": open_seal(ticket.payload, f"challenge:{ticket.id}") if ticket else None,
-            **({"outbound_paused": True} if outbound_paused() else {})}
+            **({"outbound_paused": True} if outbound_paused() else {}),
+            **({"inbound_paused": True} if inbound_paused() else {})}
 
 
 @router.post("/me/forwarding", status_code=202)

@@ -114,7 +114,11 @@ export function CreateContact({
   }
   return (
     <form className="form" onSubmit={submit}>
-      <p className="muted">У каждого контакта будет свой почтовый адрес.</p>
+      {space.forwarding.inbound_paused ? (
+        <p className="notice">Адрес можно создать сейчас. Пока приём почты отключён, не используйте его для регистрации на сайтах с подтверждением по почте.</p>
+      ) : (
+        <p className="muted">У каждого контакта будет свой почтовый адрес.</p>
+      )}
       <label>
         Название
         <input
@@ -501,8 +505,10 @@ export function ContactDetails({
           </div>
           {c.note && <p>{c.note}</p>}
           <Toggle
-            label="Принимать письма"
-            description="Отключение остановит приём и ответы с этого адреса."
+            label={a.space.forwarding.inbound_paused ? "Адрес активен" : "Принимать письма"}
+            description={a.space.forwarding.inbound_paused
+              ? "Письма с сайтов пока не приходят даже на активные адреса."
+              : "Отключение остановит приём и ответы с этого адреса."}
             on={c.email_alias.state === "active"}
             disabled={
               busy || !["active", "disabled"].includes(c.email_alias.state)
@@ -517,7 +523,7 @@ export function ContactDetails({
             label="Пересылать письма"
             description={
               a.space.forwarding.outbound_paused
-                ? "Сейчас письма доступны только в Твине."
+                ? "Пересылка временно отключена."
                 : a.space.forwarding.address
                 ? "В подтверждённый ящик " + a.space.forwarding.address
                 : "Для пересылки подтвердите личный ящик."

@@ -1,12 +1,11 @@
 import base64
 import json
-import os
 from time import time_ns
 
 from sqlalchemy import func, select, update
 
 from .billing import current_plan, quota_period
-from .core import ALIAS_DOMAIN, digest, fail, now, open_seal, outbound_paused, seal, uid
+from .core import ALIAS_DOMAIN, digest, fail, inbound_paused, now, open_seal, outbound_paused, seal, uid
 from .mail_mime import MAX_MIME, canonical_address, parse_mime
 from .mail_models import MailForwardMarker, MailHelpThrottle, MailReceipt, MailReference, MailReplyRequest, MailSpool
 from .models import Block, Delivery, Identity, Message, User
@@ -43,7 +42,7 @@ def blocked(db, identity_id, sender):
 
 
 def rcpt_identity(db, address):
-    if os.getenv("UKRYTIE_PAUSE_INBOUND", "0") == "1":
+    if inbound_paused():
         raise SMTPRefusal("451 4.3.2 Temporarily unavailable")
     identity = db.scalar(select(Identity).join(User, Identity.user_id == User.id).where(
         Identity.address == address.lower(), Identity.state == "active",

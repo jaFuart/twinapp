@@ -1,6 +1,7 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { Eye, EyeOff, MailCheck, ShieldCheck } from "lucide-react";
 import { api, setCsrf } from "./data";
+type AuthMethods = { email: boolean; invitation: boolean; inbound_paused?: boolean };
 export type AuthMode =
   | "login"
   | "register"
@@ -26,7 +27,7 @@ export function AuthView({
     [password, setPassword] = useState(""),
     [visible, show] = useState(false),
     [consent, agree] = useState(false),
-    [methods, setMethods] = useState<{ email: boolean; invitation: boolean }>(),
+    [methods, setMethods] = useState<AuthMethods>(),
     [error, setError] = useState(""),
     [busy, setBusy] = useState(false),
     [notice, setNotice] = useState(""),
@@ -50,7 +51,7 @@ export function AuthView({
   useEffect(() => {
     if (location.protocol === "file:" || document.documentElement.dataset.preview === "demo") return;
     let active = true;
-    api<{ email: boolean; invitation: boolean }>("/auth/methods")
+    api<AuthMethods>("/auth/methods")
       .then((value) => { if (active) setMethods(value); })
       .catch(() => {});
     return () => { active = false; };
@@ -241,8 +242,9 @@ export function AuthView({
                 </label>
               ) : mode === "invitation" ? (
                 <p className="notice">
-                  Придумайте пароль. Твин выдаст отдельный логин. В закрытой версии
-                  можно получать письма и коды. Отправка и восстановление по почте отключены.
+                  Придумайте пароль. Твин выдаст отдельный логин.{" "}
+                  {methods?.inbound_paused && "Письма и коды с сайтов пока не приходят. "}
+                  Отправка и восстановление по почте отключены.
                 </p>
               ) : (
                 <p className="notice">
@@ -333,7 +335,8 @@ export function AuthView({
           {!challenge && mode === "login" && methods?.email === false && (
             <p className="notice">
               {methods.invitation ? "Новый аккаунт можно создать по приглашению." : "Регистрация временно закрыта."}
-              {" "}Восстановление по почте отключено.
+              {" "}{methods.inbound_paused && "Письма и коды с сайтов пока не приходят. "}
+              Восстановление по почте отключено.
             </p>
           )}
           {!challenge && mode === "login" && methods?.email !== false && (

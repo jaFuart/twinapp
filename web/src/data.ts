@@ -52,6 +52,7 @@ export interface Subscription {
   period_end?: number | null;
 }
 export interface Forward {
+  inbound_paused?: boolean;
   outbound_paused?: boolean;
   address: string | null;
   pending_address: string | null;

@@ -703,6 +703,13 @@ function Dashboard() {
             </div>
           ) : (
             <>
+              {space.forwarding.inbound_paused && ["overview", "contacts", "inbox"].includes(page) && (
+                <p className="notice mail-status" role="status">
+                  <Mail size={16} />
+                  <strong>Приём почты приостановлен.</strong>{" "}
+                  Можно создавать адреса и сохранять пароли. Письма и коды с сайтов пока не приходят.
+                </p>
+              )}
               {page === "overview" && (
                 <>
                   <section className="hero">
@@ -717,9 +724,12 @@ function Dashboard() {
                         только для вас.
                       </h2>
                       <p>
-                        Оставляйте сервисам отдельные адреса.
-                        <br className="desktop-break" /> Вся переписка соберётся
-                        здесь.
+                        {space.forwarding.inbound_paused ? (
+                          "Создавайте отдельный адрес для каждого сайта и храните пароль в той же карточке."
+                        ) : (
+                          <>Оставляйте сервисам отдельные адреса.
+                            <br className="desktop-break" /> Вся переписка соберётся здесь.</>
+                        )}
                       </p>
                       <button onClick={showGuide}>
                         Как это работает <ArrowUpRight size={15} />
