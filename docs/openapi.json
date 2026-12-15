@@ -3832,6 +3832,101 @@
         }
       }
     },
+    "/api/v1/vault/key": {
+      "get": {
+        "tags": [
+          "Данные для входа"
+        ],
+        "summary": "Key Status",
+        "operationId": "key_status_api_v1_vault_key_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Данные для входа"
+        ],
+        "summary": "Setup Key",
+        "operationId": "setup_key_api_v1_vault_key_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SetupKey"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/vault/key/legacy": {
+      "post": {
+        "tags": [
+          "Данные для входа"
+        ],
+        "summary": "Migration Input",
+        "operationId": "migration_input_api_v1_vault_key_legacy_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Input"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/identities/{ident}/vault": {
       "get": {
         "tags": [
@@ -4539,11 +4634,8 @@
             "type": "string",
             "title": "Username"
           },
-          "password": {
-            "type": "string",
-            "format": "password",
-            "title": "Password",
-            "writeOnly": true
+          "box": {
+            "$ref": "#/components/schemas/PasswordBox"
           }
         },
         "additionalProperties": false,
@@ -4552,7 +4644,7 @@
           "row",
           "origin",
           "username",
-          "password"
+          "box"
         ],
         "title": "ImportRow"
       },
@@ -4583,6 +4675,31 @@
           "password"
         ],
         "title": "Login"
+      },
+      "MigratedHistory": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$",
+            "title": "Id"
+          },
+          "version": {
+            "type": "integer",
+            "minimum": 1.0,
+            "title": "Version"
+          },
+          "box": {
+            "$ref": "#/components/schemas/PasswordBox"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "id",
+          "version",
+          "box"
+        ],
+        "title": "MigratedHistory"
       },
       "NativeTarget": {
         "properties": {
@@ -4710,6 +4827,56 @@
         ],
         "title": "OperatorLogin"
       },
+      "PasswordBox": {
+        "properties": {
+          "key_id": {
+            "type": "string",
+            "pattern": "^[a-zA-Z0-9_-]{42}[AEIMQUYcgkosw048]$",
+            "title": "Key Id"
+          },
+          "id": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$",
+            "title": "Id"
+          },
+          "version": {
+            "type": "integer",
+            "maximum": 2147483647.0,
+            "minimum": 1.0,
+            "title": "Version"
+          },
+          "count": {
+            "type": "integer",
+            "maximum": 5.0,
+            "minimum": 1.0,
+            "title": "Count"
+          },
+          "nonce": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_-]{16}$",
+            "title": "Nonce"
+          },
+          "ciphertext": {
+            "type": "string",
+            "maxLength": 49152,
+            "minLength": 23,
+            "pattern": "^[A-Za-z0-9_-]+$",
+            "title": "Ciphertext"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "key_id",
+          "id",
+          "version",
+          "count",
+          "nonce",
+          "ciphertext"
+        ],
+        "title": "PasswordBox",
+        "description": "Opaque, authenticated history. Only the client can check the GCM tag."
+      },
       "PreviewBatch": {
         "properties": {
           "rows": {
@@ -4761,13 +4928,8 @@
       },
       "RegisterApp": {
         "properties": {
-          "password": {
-            "type": "string",
-            "maxLength": 64,
-            "minLength": 16,
-            "format": "password",
-            "title": "Password",
-            "writeOnly": true
+          "box": {
+            "$ref": "#/components/schemas/PasswordBox"
           },
           "expected_id": {
             "anyOf": [
@@ -4825,7 +4987,7 @@
         "additionalProperties": false,
         "type": "object",
         "required": [
-          "password",
+          "box",
           "package_name",
           "cert_sha256"
         ],
@@ -4833,13 +4995,8 @@
       },
       "RegisterCredential": {
         "properties": {
-          "password": {
-            "type": "string",
-            "maxLength": 64,
-            "minLength": 16,
-            "format": "password",
-            "title": "Password",
-            "writeOnly": true
+          "box": {
+            "$ref": "#/components/schemas/PasswordBox"
           },
           "expected_id": {
             "anyOf": [
@@ -4870,20 +5027,15 @@
         "additionalProperties": false,
         "type": "object",
         "required": [
-          "password",
+          "box",
           "origin"
         ],
         "title": "RegisterCredential"
       },
       "RegisterSite": {
         "properties": {
-          "password": {
-            "type": "string",
-            "maxLength": 64,
-            "minLength": 16,
-            "format": "password",
-            "title": "Password",
-            "writeOnly": true
+          "box": {
+            "$ref": "#/components/schemas/PasswordBox"
           },
           "expected_id": {
             "anyOf": [
@@ -4922,7 +5074,7 @@
         "additionalProperties": false,
         "type": "object",
         "required": [
-          "password",
+          "box",
           "origin"
         ],
         "title": "RegisterSite"
@@ -5012,11 +5164,7 @@
         "properties": {
           "field": {
             "type": "string",
-            "enum": [
-              "password",
-              "history",
-              "code"
-            ],
+            "const": "code",
             "title": "Field"
           }
         },
@@ -5035,13 +5183,8 @@
             "minLength": 1,
             "title": "Login"
           },
-          "password": {
-            "type": "string",
-            "maxLength": 1024,
-            "minLength": 1,
-            "format": "password",
-            "title": "Password",
-            "writeOnly": true
+          "box": {
+            "$ref": "#/components/schemas/PasswordBox"
           },
           "action": {
             "type": "string",
@@ -5106,7 +5249,7 @@
         "type": "object",
         "required": [
           "login",
-          "password",
+          "box",
           "action",
           "package_name",
           "cert_sha256"
@@ -5121,13 +5264,8 @@
             "minLength": 1,
             "title": "Login"
           },
-          "password": {
-            "type": "string",
-            "maxLength": 1024,
-            "minLength": 1,
-            "format": "password",
-            "title": "Password",
-            "writeOnly": true
+          "box": {
+            "$ref": "#/components/schemas/PasswordBox"
           },
           "action": {
             "type": "string",
@@ -5179,7 +5317,7 @@
         "type": "object",
         "required": [
           "login",
-          "password",
+          "box",
           "action",
           "origin"
         ],
@@ -5222,13 +5360,8 @@
             "minLength": 1,
             "title": "Login"
           },
-          "password": {
-            "type": "string",
-            "maxLength": 1024,
-            "minLength": 1,
-            "format": "password",
-            "title": "Password",
-            "writeOnly": true
+          "box": {
+            "$ref": "#/components/schemas/PasswordBox"
           },
           "action": {
             "type": "string",
@@ -5274,7 +5407,7 @@
         "type": "object",
         "required": [
           "login",
-          "password",
+          "box",
           "action",
           "origin"
         ],
@@ -5395,6 +5528,30 @@
         "additionalProperties": false,
         "type": "object",
         "title": "Settings"
+      },
+      "SetupKey": {
+        "properties": {
+          "key_id": {
+            "type": "string",
+            "pattern": "^[a-zA-Z0-9_-]{42}[AEIMQUYcgkosw048]$",
+            "title": "Key Id"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/MigratedHistory"
+            },
+            "type": "array",
+            "maxItems": 100,
+            "title": "Items"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "key_id",
+          "items"
+        ],
+        "title": "SetupKey"
       },
       "Site": {
         "properties": {
@@ -5686,17 +5843,15 @@
             ],
             "title": "Username"
           },
-          "password": {
+          "box": {
             "anyOf": [
               {
-                "type": "string",
-                "maxLength": 1024
+                "$ref": "#/components/schemas/PasswordBox"
               },
               {
                 "type": "null"
               }
-            ],
-            "title": "Password"
+            ]
           },
           "totp_secret": {
             "anyOf": [

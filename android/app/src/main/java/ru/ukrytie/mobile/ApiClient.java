@@ -1,5 +1,9 @@
 package ru.ukrytie.mobile;
 
+import android.os.Handler;
+import android.os.Looper;
+import android.os.SystemClock;
+
 import org.json.JSONArray;
 import org.json.JSONException;
 import org.json.JSONObject;
@@ -25,6 +29,12 @@ final class ApiClient {
     private static final Pattern CODE = Pattern.compile("[0-9]{4,8}");
     private static final int MAX_RESPONSE = 4 * 1024 * 1024;
     private volatile Session session;
+    private final Handler timer = new Handler(Looper.getMainLooper());
+    private final Runnable expireKey = this::lockVault;
+    private VaultCipher vault;
+    private long keyExpiresAt;
+    private long vaultEpoch;
+    private volatile Runnable onExpiry;
 
     ApiClient(ServerConnection server) {
         this.server = server;
@@ -117,6 +127,45 @@ final class ApiClient {
         return request("/auth/step-up", body, requireSession(), null).data;
     }
 
+    synchronized void lockVault() {
+        vaultEpoch++;
+        timer.removeCallbacks(expireKey);
+        if (vault != null) vault.lock();
+        vault = null;
+    }
+
+    void onSessionExpiry(Runnable callback) { onExpiry = callback; }
+
+    synchronized long vaultEpoch() { return vaultEpoch; }
+
+    synchronized boolean vaultOpen() { return vault != null && vaultReady(vault.keyId); }
+
+    synchronized boolean unlockVault(VaultCipher candidate, long epoch) {
+        if (session == null || epoch != vaultEpoch) {
+            candidate.lock();
+            return false;
+        }
+        lockVault();
+        vault = candidate;
+        long lifetime = 10 * 60_000L;
+        keyExpiresAt = SystemClock.elapsedRealtime() + lifetime;
+        timer.postDelayed(expireKey, lifetime);
+        return true;
+    }
+
+    synchronized boolean vaultReady(String keyId) {
+        if (vault != null && (!vault.keyId.equals(keyId) || SystemClock.elapsedRealtime() >= keyExpiresAt)) lockVault();
+        return vault != null;
+    }
+
+    private synchronized VaultCipher requireVault() throws ApiException {
+        requireSession();
+        if (vault == null || !vaultReady(vault.keyId)) {
+            throw new ApiException(0, "VAULT_LOCKED", "Введите ключ хранилища ещё раз.");
+        }
+        return vault;
+    }
+
     JSONObject autofillList(JSONObject target) throws ApiException {
         return autofillItems("list", target);
     }
@@ -124,7 +173,10 @@ final class ApiClient {
     JSONObject autofillFill(JSONObject target, String identityId) throws ApiException {
         JSONObject result = autofill("fill", withCard(target, identityId));
         if (!(result.opt("login") instanceof String) || result.optString("login").isEmpty()
-                || !(result.opt("password") instanceof String) || result.optString("password").isEmpty()) throw invalidReply();
+                || result.has("password")) throw invalidReply();
+        String password = PasswordHistory.current(requireVault(), identityId, result.optJSONObject("box"));
+        try { result.put("password", password); }
+        catch (JSONException invalid) { throw invalidReply(); }
         return result;
     }
 
@@ -136,6 +188,7 @@ final class ApiClient {
             case "empty":
             case "saved":
                 checkRegistrationCard(result);
+                if (!(result.opt("version") instanceof Integer) || result.optInt("version") < 0) throw invalidReply();
                 break;
             case "unavailable":
                 if (!(result.opt("reason") instanceof String)) throw invalidReply();
@@ -146,12 +199,14 @@ final class ApiClient {
         return result;
     }
 
-    JSONObject autofillRegister(JSONObject target, String password, String expectedId, String appLabel,
+    JSONObject autofillRegister(JSONObject target, String password, String expectedId, int version, String appLabel,
                                 int minAddressLength, int maxAddressLength) throws ApiException {
         if (minAddressLength < 0 || minAddressLength > maxAddressLength || maxAddressLength > 254) throw invalidReply();
+        String id = expectedId == null ? java.util.UUID.randomUUID().toString() : checkedId(expectedId);
+        JSONObject box = PasswordHistory.updated(requireVault(), id, version, null, password);
         JSONObject body;
         try {
-            body = new JSONObject(target.toString()).put("password", password);
+            body = new JSONObject(target.toString()).put("box", box);
             if (minAddressLength > 0) body.put("min_address_length", minAddressLength);
             if (maxAddressLength < 254) body.put("max_address_length", maxAddressLength);
             if (expectedId != null) body.put("expected_id", checkedId(expectedId));
@@ -162,7 +217,7 @@ final class ApiClient {
         JSONObject result = autofill("registration", body);
         checkRegistrationCard(result);
         String status = result.optString("status");
-        if ((expectedId != null && !expectedId.equals(result.optString("id")))
+        if (!id.equals(result.optString("id"))
                 || !("unchanged".equals(status) || (expectedId == null ? "created" : "saved").equals(status))) {
             throw invalidReply();
         }
@@ -184,6 +239,7 @@ final class ApiClient {
             JSONObject card = cards.optJSONObject(i);
             if (card == null || !(card.opt("label") instanceof String)
                     || (card.has("address") && !(card.opt("address") instanceof String))
+                    || !card.has("box") || (!card.isNull("box") && card.optJSONObject("box") == null)
                     || !(card.opt("version") instanceof Integer)
                     || card.optInt("version", -1) < 0) throw invalidReply();
             checkedId(card.optString("id"));
@@ -191,24 +247,26 @@ final class ApiClient {
         return options;
     }
 
-    JSONObject autofillSave(JSONObject target, String login, String password, String identityId,
-                            Integer version, String appLabel) throws ApiException {
-        if ((identityId == null) != (version == null)) throw invalidReply();
+    JSONObject autofillSave(JSONObject target, String login, String password, JSONObject card, String appLabel)
+            throws ApiException {
+        String id = card == null ? java.util.UUID.randomUUID().toString() : checkedId(card.optString("id"));
+        int version = card == null ? 0 : card.optInt("version");
+        JSONObject previous = card == null ? null : card.optJSONObject("box");
+        JSONObject box = PasswordHistory.updated(requireVault(), id, version, previous, password);
         JSONObject body = loginTarget(target, login);
         try {
-            body.put("password", password);
-            if (identityId == null) {
+            body.put("box", box);
+            if (card == null) {
                 body.put("action", "create");
                 if (target.has("package_name") && appLabel != null && !appLabel.isEmpty()) body.put("app_label", appLabel);
             } else {
-                body.put("action", "update").put("identity_id", checkedId(identityId)).put("version", version);
+                body.put("action", "update").put("identity_id", id).put("version", version);
             }
         } catch (JSONException invalid) { throw invalidReply(); }
         JSONObject result = autofill("save", body);
-        String id = checkedId(result.optString("id"));
         String status = result.optString("status");
-        if ((identityId != null && !identityId.equals(id))
-                || !("unchanged".equals(status) || (identityId == null ? "created" : "updated").equals(status))) {
+        if (!id.equals(result.optString("id"))
+                || !("unchanged".equals(status) || (card == null ? "created" : "updated").equals(status))) {
             throw invalidReply();
         }
         return result;
@@ -307,6 +365,7 @@ final class ApiClient {
     }
 
     synchronized void logout() throws ApiException {
+        lockVault();
         Session old = session;
         session = null;
         if (old == null) return;
@@ -379,7 +438,11 @@ final class ApiClient {
             int status = connection.getResponseCode();
             if (status == 401 && credentials != null) {
                 synchronized (this) {
-                    if (session == credentials) session = null;
+                    if (session == credentials) {
+                        lockVault();
+                        session = null;
+                        if (onExpiry != null) timer.post(onExpiry);
+                    }
                 }
             }
             if (status < 200 || status >= 300) {

@@ -11,6 +11,53 @@
 .vault-area > button {
   justify-self: start;
 }
+.vault-key {
+  padding: 0.85rem;
+  border-radius: 12px;
+  font:
+    600 1rem/1.5 ui-monospace,
+    monospace;
+  overflow-wrap: anywhere;
+  user-select: all;
+  background: #f1edff;
+  color: #443377;
+}
+.vault-unlocked {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin-bottom: 1rem;
+  color: #346653;
+  font-size: 0.86rem;
+}
+.vault-unlocked button {
+  margin-left: auto;
+}
+.vault-management {
+  padding: 1rem;
+  border-radius: 12px;
+  background: #f5f3fb;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.7rem 1rem;
+}
+.vault-management p {
+  margin: 0;
+  width: 100%;
+}
+.master-note {
+  font-size: 0.87rem;
+  color: #60556f;
+  line-height: 1.45;
+}
+.modal > .vault-unlocked {
+  margin: 1rem 1.4rem;
+}
+.modal > .vault-management,
+.modal > .vault-management + p {
+  margin: 1rem 1.4rem 1.4rem;
+}
 .vault-field {
   display: grid;
   gap: 0.35rem;

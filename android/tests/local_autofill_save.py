@@ -12,8 +12,10 @@ from http.cookiejar import CookieJar
 from urllib.parse import quote
 from urllib.request import build_opener, HTTPCookieProcessor, ProxyHandler
 
-from local_autofill import APP, FIXTURE, SERVICE, choose, click, https_origin, picker, start_native, web_form
-from local_mail import ORIGIN, Phone, new_account, post_json, wifi_target
+from local_autofill import (APP, FIXTURE, SERVICE, choose, click, enter_key, https_origin, picker,
+                            start_native, start_vault, web_form)
+from local_mail import ORIGIN, Phone, new_account, wifi_target
+from vault_fixture import passwords
 
 
 def fixture_digest(login, password):
@@ -80,9 +82,10 @@ def web_submit(phone, origin, login, password):
     enter_credentials(phone, login, password)
 
 
-def exercise(phone, http, origin, target):
+def exercise(phone, http, origin, target, key):
     tag = secrets.token_hex(3)
     login = "q" + tag
+    locked = True
     def items():
         with http.open(ORIGIN + "/api/v1/identities?limit=30", timeout=10) as response:
             return json.load(response)["items"]
@@ -95,11 +98,15 @@ def exercise(phone, http, origin, target):
             if web: web_submit(phone, origin, login, password)
             else: native_submit(phone, login, password)
         def commit(action):
+            nonlocal locked
             save_dialog(phone)
             if web:
                 phone.find(lambda n: n["text"] == "Сохранение для сайта", "website origin confirmation")
                 phone.input_fields([origin])
                 click(phone, "Продолжить")
+            if locked:
+                enter_key(phone, key)
+                locked = False
             click(phone, action)
             for _ in range(25):
                 top = [line for line in phone.run("shell", "dumpsys", "activity", "activities").splitlines()
@@ -142,8 +149,13 @@ def exercise(phone, http, origin, target):
         submit(newer)
         commit("Обновить пароль")
         assert {item["id"] for item in items()} == before | {new_cards[0]["id"]}, "Update created a duplicate"
+        ident = new_cards[0]["id"]
+        with http.open(ORIGIN + "/api/v1/identities/" + ident + "/vault", timeout=10) as response:
+            vault = json.load(response)
+        assert "password" not in vault and "passwords" not in vault
+        assert passwords(key, ident, vault) == [newer, secret], "Cabinet could not open both Android passwords"
         verify_fill(newer, card)
-        print("PASS", name, "system save cancellation, one create, contextual update and verified re-fill", flush=True)
+        print("PASS", name, "save cancellation, create, encrypted history, update and verified re-fill", flush=True)
 
 
 def run(adb, serial, wifi, origin, target):
@@ -153,7 +165,7 @@ def run(adb, serial, wifi, origin, target):
     assert "wlan0" in phone.run("shell", "ip", "route", "get", urlsplit(wifi).hostname)
     http = build_opener(ProxyHandler({}), HTTPCookieProcessor(CookieJar()))
     email, password = new_account(http)
-    post_json(http, "auth/login", {"email": email, "password": password})
+    key, _ = start_vault(http, email, password)
     previous = phone.run("shell", "settings", "get", "secure", "autofill_service").strip()
     try:
         phone.run("shell", "settings", "put", "secure", "autofill_service", SERVICE)
@@ -165,7 +177,7 @@ def run(adb, serial, wifi, origin, target):
         phone.input_fields([email, password])
         click(phone, "Войти")
         phone.find(lambda n: n["text"] == "Выключить автозаполнение", "enabled system service")
-        exercise(phone, http, origin, target)
+        exercise(phone, http, origin, target, key)
     finally:
         if previous in ("", "null"):
             phone.run("shell", "settings", "delete", "secure", "autofill_service")

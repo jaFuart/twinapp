@@ -3,6 +3,7 @@ import { fillLoginForm, loginDocument } from "./login-form-port.js";
 import { forgetSaveOffers, runSaveAction, saveContent, saveTarget } from "./save-offers.js";
 import { probeRegistration, registrationFlow } from "./registration-flow.js";
 import { beginSignupMail, signupMailPrefix, signupMailStep, fillSignupMail } from "./registration-mail.js";
+import { checkVault, currentGrant, currentPassword, hasMaster, lockAccount, lockSite, masterSlot, unlockSite } from "./vault-access.js";
 
 const { serviceOrigin, demoOrigin } = UKRYTIE_CONFIG;
 const apiRoot = serviceOrigin + "/api/v1/extension";
@@ -87,8 +88,10 @@ async function forget(expectedId) {
   return credentialWrite(async () => {
     const account = await linked();
     if (!account || account.id !== expectedId) return;
+    lockAccount(account.id);
     const keys = await chrome.storage.local.getKeys?.() || Object.keys(await chrome.storage.local.get(null));
-    await chrome.storage.local.remove([sessionKey, ...keys.filter(key => key.startsWith("site:" + account.id + ":"))]);
+    await chrome.storage.local.remove([sessionKey, masterSlot(account.id),
+      ...keys.filter(key => key.startsWith("site:" + account.id + ":"))]);
     const sessions = Object.keys(await chrome.storage.session.get(null));
     await chrome.storage.session.remove(sessions.filter(key =>
       key.startsWith("login:" + account.id + ":") || key.startsWith(signupMailPrefix(account.id))));
@@ -206,20 +209,9 @@ async function credentialAction(message) {
   const { origin } = message;
   if (!origin || safeOrigin(origin) !== origin) throw new Error("Откройте форму входа на сайте.");
   const key = "login:" + account.id + ":" + origin;
-  const sessionStore = chrome.storage.session;
-
-  async function currentGrant() {
-    const saved = (await sessionStore.get(key))[key];
-    return saved?.expires_at * 1000 > Date.now() ? saved : null;
-  }
-  async function clearGrant(expected) {
-    await credentialWrite(async () => {
-      if (!expected || (await sessionStore.get(key))[key]?.grant === expected) await sessionStore.remove(key);
-    });
-  }
 
   if (message.action === "login-lock") {
-    await clearGrant();
+    await credentialWrite(() => lockSite(key));
     return { state: "locked" };
   }
   await checkLoginTarget(message);
@@ -233,23 +225,16 @@ async function credentialAction(message) {
   let access;
   try {
     if (["login-unlock", "registration-unlock", "registration-code-unlock"].includes(message.action)) {
-      access = await credentialWrite(async () => {
-        const unlocked = await request("/credentials/unlock", {
-          origin, password: message.password, code: message.code || null
-        }, account.token);
-        if (typeof unlocked.grant !== "string" || !Number.isFinite(unlocked.expires_at) ||
-            (await linked())?.id !== account.id) throw new Error("Подключите расширение заново.");
+      access = await credentialWrite(() => unlockSite(key, message, account, request, async () => {
+        if ((await linked())?.id !== account.id) throw new Error("Подключите расширение заново.");
         await checkLoginTarget(message);
-        const saved = { grant: unlocked.grant, expires_at: unlocked.expires_at };
-        await sessionStore.set({ [key]: saved });
-        return saved;
-      });
-    } else access = await currentGrant();
+      }, mailAction));
+    } else access = currentGrant(key, mailAction);
     if (!access) return mail ? { state: "locked", address: mail.address } : { ...form, state: "locked" };
 
     async function checkCurrent() {
       await checkLoginTarget(message);
-      if ((await linked())?.id !== account.id || (await currentGrant())?.grant !== access.grant)
+      if ((await linked())?.id !== account.id || currentGrant(key, mailAction) !== access)
         throw new Error("Доступ к карточкам заблокирован. Разблокируйте его ещё раз.");
     }
     const call = (path, data) => request(path, { origin, grant: access.grant, ...data }, account.token);
@@ -263,7 +248,7 @@ async function credentialAction(message) {
         return task();
       });
       return await registrationFlow(message, form, {
-        call,
+        call, vault: access.vault,
         current: checkCurrent,
         remember: () => accountWrite(() => chrome.storage.local.set({ [knownKey(account, origin)]: true })),
         beginMail: saved => beginSignupMail(message, account.id, saved, call, accountWrite)
@@ -275,18 +260,21 @@ async function credentialAction(message) {
       await fillLoginForm(message, async () => {
         await checkCurrent();
         const selected = await request("/credentials/fill", { origin, grant: access.grant, identity_id: message.identityId }, account.token);
+        const password = await currentPassword(access.vault, message.identityId, selected.box);
         await checkCurrent();
-        return selected;
+        return { login: selected.login, address: selected.address, password };
       });
       return { state: "filled" };
     }
     const result = await request("/credentials/list", { origin, grant: access.grant }, account.token);
     await checkCurrent();
-    return { state: "ready", expiresAt: access.expires_at * 1000,
+    checkVault(access.vault, result.key_id);
+    return { state: "ready", expiresAt: access.expiresAt,
       items: result.items.map(({ id, label, login, address }) => ({ id, label, login, address })) };
   } catch (error) {
+    if (access && ["VAULT_KEY_REQUIRED", "VAULT_KEY_MISMATCH"].includes(error.code)) lockSite(key, access);
     if (error.code === "GRANT_REQUIRED") {
-      await clearGrant(access?.grant);
+      lockSite(key, access);
       return mail ? { state: "locked", address: mail.address } : { ...form, state: "locked" };
     }
     if (error.status === 401) {
@@ -325,8 +313,10 @@ async function onMessage(message, sender) {
   if (message.action === "connect") return beginPairing();
   if (message.action === "status") {
     const status = await pairStatus();
+    const account = await linked();
+    status.hasMaster = Boolean(account && await hasMaster(account.id));
     const tab = await sourceTab();
-    const offer = await saveTarget(tab?.id, editorId, await linked(), tab);
+    const offer = await saveTarget(tab?.id, editorId, account, tab);
     if (offer) return { ...status, origin: offer.origin, tabId: tab.id, documentKey: offer.documentKey };
     if (separateEditor) return { ...status, origin: null };
     const origin = safeOrigin(tab?.url);
@@ -341,13 +331,7 @@ async function onMessage(message, sender) {
       if (!current || current.id !== tabId || (await linked())?.id !== account.id) return null;
       return saveTarget(tabId, editorId, account, current);
     };
-    const setGrant = (key, unlocked) => credentialWrite(async () => {
-      if (typeof unlocked.grant !== "string" || !Number.isFinite(unlocked.expires_at) || !await getTarget()) {
-        throw new Error("Откройте предложение ещё раз.");
-      }
-      await chrome.storage.session.set({ [key]: { grant: unlocked.grant, expires_at: unlocked.expires_at } });
-    });
-    return runSaveAction(message, tabId, getTarget, { request, account, clearAccount: forget, setGrant });
+    return runSaveAction(message, tabId, getTarget, { request, account, clearAccount: forget, credentialWrite });
   }
   if (["login-state", "login-unlock", "login-fill", "login-lock", "registration-state", "registration-unlock",
        "registration-apply", "registration-reuse", "registration-code-state", "registration-code-unlock",

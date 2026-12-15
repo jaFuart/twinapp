@@ -10,6 +10,7 @@ from app.dataops import export_rows
 from app.models import Device, Identity, User
 from app.vault import IdentityVault, current_code, totp_settings
 from test_platform import API, PASSWORD, account, station
+from vault_client import box, decrypt, enable
 
 
 def unlock(browser):
@@ -28,26 +29,30 @@ def test_vault_authorization_history_and_ciphertext(station):
     assert owner.get(path).status_code == 403
     unlock(owner)
     unlock(other)
-    assert owner.get(path).json() == {"version": 0, "username": "", "password_count": 0, "has_totp": False}
+    enable(owner)
+    assert owner.get(path).json() == {"version": 0, "username": "", "password_count": 0, "has_totp": False, "box": None}
     assert other.get(path).status_code == 404
     assert other.patch(path, json={"version": 0, "username": "other"}).status_code == 404
     secret = "JBSWY3DPEHPK3PXP"
-    credentials = {"username": "test-private-login", "password": "test-website-secret-1", "totp_secret": secret}
+    first = box(contact["id"], 1, "test-website-secret-1")
+    credentials = {"username": "test-private-login", "box": first, "totp_secret": secret}
     assert owner.patch(path, headers={"X-CSRF-Token": ""}, json={"version": 0, **credentials}).status_code == 403
     result = owner.patch(path, json={"version": 0, **credentials})
     assert result.status_code == 200 and result.json()["version"] == 1
     assert result.headers["cache-control"] == "no-store"
-    assert credentials["password"] not in result.text and secret not in result.text
+    assert "test-website-secret-" not in result.text and secret not in result.text
     for i in range(2, 8):
-        result = owner.patch(path, json={"version": i - 1, "password": f"test-website-secret-{i}"})
+        current = box(contact["id"], i, f"test-website-secret-{i}", decrypt(result.json()["box"]))
+        result = owner.patch(path, json={"version": i - 1, "box": current})
         assert result.status_code == 200 and result.json()["version"] == i
-    result = owner.patch(path, json={"version": 7, "password": "test-website-secret-7"})
+    result = owner.patch(path, json={"version": 7, "box": current})
     assert result.json()["version"] == 7
     path_reveal = path + "/reveal"
-    assert other.post(path_reveal, json={"field": "password"}).status_code == 404
+    assert other.get(path).status_code == 404
     assert owner.post(path_reveal, headers={"X-CSRF-Token": ""}, json={"field": "password"}).status_code == 403
-    assert owner.post(path_reveal, json={"field": "password"}).json() == {"password": "test-website-secret-7"}
-    history = owner.post(path_reveal, json={"field": "history"}).json()["items"]
+    assert owner.post(path_reveal, json={"field": "password"}).status_code == 422
+    assert owner.post(path_reveal, json={"field": "history"}).status_code == 422
+    history = decrypt(owner.get(path).json()["box"])
     assert [entry["value"] for entry in history] == [f"test-website-secret-{i}" for i in range(7, 2, -1)]
     code = owner.post(path_reveal, json={"field": "code"}).json()
     assert len(code["code"]) == 6 and 1 <= code["valid_for"] <= 30
@@ -61,12 +66,12 @@ def test_vault_authorization_history_and_ciphertext(station):
             assert value not in row.contents and value not in export
         db.scalar(select(Device).where(Device.user_id == user.id)).step_up_at = 0
     listing = owner.get(API + "/identities").text
-    assert all(value not in listing for value in credentials.values())
+    assert all(value not in listing for value in (credentials["username"], secret, first["ciphertext"], current["ciphertext"]))
     assert owner.post(path_reveal, json={"field": "password"}).status_code == 403
     unlock(owner)
-    cleared = owner.patch(path, json={"version": 7, "password": None, "totp_secret": None})
+    cleared = owner.patch(path, json={"version": 7, "box": None, "totp_secret": None})
     assert cleared.json()["has_totp"] is False and cleared.json()["password_count"] == 0
-    assert owner.post(path_reveal, json={"field": "history"}).json()["items"] == []
+    assert owner.get(path).json()["box"] is None
     assert owner.post(path_reveal, json={"field": "code"}).status_code == 404
 
 
@@ -93,7 +98,8 @@ def test_vault_conflicts_validation_and_cleanup(station):
     with station() as db:
         assert db.get(IdentityVault, row["id"]) is None
     another, path = card(owner)
-    assert owner.patch(path, json={"version": 0, "password": "temporary"}).status_code == 200
+    enable(owner)
+    assert owner.patch(path, json={"version": 0, "box": box(another["id"], 1, "temporary")}).status_code == 200
     with station.begin() as db:
         user = db.get(User, db.get(Identity, another["id"]).user_id)
         db.delete(user)

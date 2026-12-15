@@ -5,20 +5,39 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Укрытие — вход на сайт</title>
   <link rel="stylesheet" href="popup.css">
+  <script defer src="vault-prompt.js"></script>
   <script defer src="registration-generator.js"></script>
   <script defer src="registration-code-panel.js"></script>
   <script defer src="popup.js"></script>
 </head>
 <body>
   <header><img src="icon-48.png" width="32" height="32" alt=""><h1>Укрытие</h1></header>
+  <template id="vault-prompt">
+    <div class="vault-prompt">
+      <label>Доступ к хранилищу
+        <select data-field="vault-mode"></select>
+      </label>
+      <label>Ключ хранилища
+        <input data-field="vault-key" type="password" autocomplete="off" spellcheck="false" required>
+      </label>
+      <label><span>Мастер-пароль</span>
+        <input data-field="master-password" type="password" autocomplete="off" spellcheck="false" required>
+      </label>
+      <label>Повторите мастер-пароль
+        <input data-field="master-confirm" type="password" autocomplete="off" spellcheck="false" required>
+      </label>
+      <p data-field="vault-help" class="vault-help"></p>
+    </div>
+  </template>
   <main>
     <p id="message" aria-live="polite">Проверяю подключение…</p>
+    <p id="vault-notice" role="status" hidden></p>
     <section id="save-panel" aria-labelledby="save-heading" hidden>
       <h2 id="save-heading">Сохранить вход?</h2>
       <p id="save-origin" dir="ltr"></p>
       <form id="save-auth" method="dialog" hidden>
         <p>Разблокируйте карточки для этого сайта.</p>
-        <label for="save-unlock-password">Пароль от Укрытия</label>
+        <label for="save-unlock-password">Пароль аккаунта Укрытия</label>
         <input id="save-unlock-password" type="password" maxlength="1024" autocomplete="off" required>
         <label for="save-unlock-code">Код MFA аккаунта, если включён</label>
         <input id="save-unlock-code" maxlength="64" autocomplete="one-time-code" spellcheck="false">
@@ -116,7 +135,7 @@
           <button id="login-open" class="primary" type="button" aria-controls="login-auth">Разблокировать</button>
         </div>
         <form id="login-auth" method="dialog" hidden>
-          <label for="login-password">Пароль Укрытия</label>
+          <label for="login-password">Пароль аккаунта Укрытия</label>
           <input id="login-password" type="password" maxlength="1024" autocomplete="off" required>
           <label for="login-code">Код MFA, если включён</label>
           <input id="login-code" type="text" maxlength="64" autocomplete="one-time-code" spellcheck="false">

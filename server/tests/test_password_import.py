@@ -4,24 +4,25 @@ from concurrent.futures import ThreadPoolExecutor
 from sqlalchemy import select
 
 from app import password_import
-from app.core import fail, now
+from app.core import fail, now, uid
 from app.dataops import export_rows
 from app.models import Identity, User
 from app.vault import IdentityVault, vault_contents
 from test_extension import pair, site
 from test_extension_credentials import call, unlock as unlock_extension
 from test_platform import API, PASSWORD, account, station
+from vault_client import KEY_ID, box, decrypt, enable
 
 
 ROOT = API + "/imports/chrome/"
 
 
 def source(n, username, origin="https://shop.example", password="test-website-secret", name=""):
-    return {"row": n, "name": name, "origin": origin, "username": username, "password": password}
+    return {"row": n, "name": name, "origin": origin, "username": username, "box": box(uid(), 1, password)}
 
 
 def preview(owner, rows):
-    rows = [{key: value for key, value in row.items() if key != "password"} for row in rows]
+    rows = [{key: value for key, value in row.items() if key != "box"} for row in rows]
     return owner.post(ROOT + "preview", json={"rows": rows})
 
 
@@ -36,6 +37,7 @@ def statuses(response):
 
 def unlock(owner):
     assert owner.post(API + "/auth/step-up", json={"password": PASSWORD}).status_code == 200
+    enable(owner)
 
 
 def test_preview_is_read_only_and_commit_preserves_fields(station):
@@ -63,7 +65,8 @@ def test_preview_is_read_only_and_commit_preserves_fields(station):
         for contact, vault in rows:
             assert contact.login_origin == "https://shop.example" and contact.extension_site is None
             data, _ = vault_contents(vault, contact.user_id, contact.id)
-            decoded[data["username"]] = data["passwords"]
+            assert "passwords" not in data and data["box"]["id"] == contact.id
+            decoded[data["username"]] = decrypt(data["box"])
             assert "second-line" not in vault.contents
         assert set(decoded) == {"Login", "login", " Login "}
         assert [item["value"] for item in decoded["Login"]] == [password]
@@ -78,7 +81,8 @@ def test_wrong_owner_legacy_and_disabled_cards(station):
     unlock(other)
     manual = owner.post(API + "/identities", json={"label": "Старый", "site_host": "shop.localhost"}).json()
     path = API + "/identities/" + manual["id"]
-    assert owner.patch(path + "/vault", json={"version": 0, "password": "old-password"}).status_code == 200
+    original = box(manual["id"], 1, "old-password")
+    assert owner.patch(path + "/vault", json={"version": 0, "box": original}).status_code == 200
     assert owner.patch(path + "/email-settings", json={"version": manual["version"], "state": "disabled"}).is_success
     alias = manual["email_alias"]["address"]
     rows = [source(2, "", "https://shop.localhost"), source(3, alias, "http://shop.localhost:8091"),
@@ -86,7 +90,7 @@ def test_wrong_owner_legacy_and_disabled_cards(station):
     assert statuses(preview(owner, rows)) == ["duplicate_existing", "duplicate_existing", "new", "new"]
     assert statuses(preview(other, rows)) == ["new"] * 4
     assert statuses(commit(owner, rows[:2])) == ["duplicate_existing", "duplicate_existing"]
-    assert owner.post(path + "/vault/reveal", json={"field": "password"}).json() == {"password": "old-password"}
+    assert owner.get(path + "/vault").json()["box"] == original
     # A formerly browser-issued card is restricted to its explicit origin, including its port.
     with station.begin() as db:
         db.get(Identity, manual["id"]).extension_site = "https://shop.localhost:9443"
@@ -124,7 +128,7 @@ def test_extension_alias_list_and_fill_respect_imported_scheme_and_port(station)
     for origin in unrelated:
         assert site(client, "lookup", origin).json()["state"] == "absent"
         grant = unlock_extension(client, origin).json()["grant"]
-        assert call(client, "list", grant, origin).json() == {"items": []}
+        assert call(client, "list", grant, origin).json() == {"items": [], "key_id": KEY_ID}
         for card in cards.values():
             assert call(client, "fill", grant, origin, identity_id=card["id"]).status_code == 404
     for origin, wrong_origin in ((demo, secure), (secure, demo)):
@@ -132,8 +136,9 @@ def test_extension_alias_list_and_fill_respect_imported_scheme_and_port(station)
         address = card["email_alias"]["address"]
         grant = unlock_extension(client, origin).json()["grant"]
         assert [item["id"] for item in call(client, "list", grant, origin).json()["items"]] == [card["id"]]
-        assert call(client, "fill", grant, origin, identity_id=card["id"]).json() == {
-            "login": "shared", "address": address, "password": expected[origin]}
+        selected = call(client, "fill", grant, origin, identity_id=card["id"]).json()
+        assert decrypt(selected.pop("box"))[0]["value"] == expected[origin]
+        assert selected == {"login": "shared", "address": address}
         assert call(client, "fill", grant, origin, identity_id=cards[wrong_origin]["id"]).status_code == 404
         assert site(client, "lookup", origin).json()["address"] == address
     assert all(site(client, "lookup", origin).json()["state"] == "absent" for origin in unrelated)
@@ -151,7 +156,7 @@ def test_step_up_inputs_and_partial_rejection(station):
     broken = [source(3, "a", "https://user:DO-NOT-ECHO@example.org"),
               source(4, "b", "https://shop.example/page?token=DO-NOT-ECHO"),
               source(5, "c", "android://shop.example"), source(6, "x" * 255),
-              source(7, "d", password=""), source(8, "e", password="p" * 1025)]
+              source(7, "d", name="bad\x00name"), source(8, "bad\x00login")]
     result = commit(owner, broken + [valid])
     assert statuses(result) == ["invalid"] * len(broken) + ["created"]
     assert "DO-NOT-ECHO" not in result.text
@@ -165,10 +170,10 @@ def test_failed_allocation_rolls_back_whole_batch(station, monkeypatch):
     unlock(owner)
     allocate = password_import.allocate_identity
 
-    def fail_second(db, user, label, site):
+    def fail_second(db, user, label, site, *, identity_id):
         if label == "broken":
             fail(503, "ALIAS_UNAVAILABLE", "Попробуйте ещё раз")
-        return allocate(db, user, label, site)
+        return allocate(db, user, label, site, identity_id=identity_id)
 
     monkeypatch.setattr(password_import, "allocate_identity", fail_second)
     rows = [source(2, "one"), source(3, "two", name="broken")]

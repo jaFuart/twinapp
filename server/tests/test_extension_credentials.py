@@ -8,6 +8,7 @@ from app.models import Identity, User
 from app.vault import current_code, totp_settings
 from test_extension import install, pair
 from test_platform import API, PASSWORD, account, station
+from vault_client import KEY_ID, box, decrypt, enable
 
 
 ROOT = API + "/extension/credentials/"
@@ -23,9 +24,11 @@ def call(client, endpoint, grant, origin=SITE, **extra):
 
 
 def saved_card(owner, label, site="shop.example", login="", password=None):
+    enable(owner)
     item = owner.post(API + "/identities", json={"label": label, "site_host": site}).json()
     saved = owner.patch(API + "/identities/" + item["id"] + "/vault", json={
-        "version": 0, "username": login, "password": password, "totp_secret": "JBSWY3DPEHPK3PXP",
+        "version": 0, "username": login, "box": box(item["id"], 1, password) if password else None,
+        "totp_secret": "JBSWY3DPEHPK3PXP",
     })
     assert saved.status_code == 200
     return item["id"], item["email_alias"]["address"]
@@ -39,10 +42,10 @@ def test_choose_one_of_two_cards_only_current_password_and_exact_origin(station)
     second, second_address = saved_card(owner, "B", password="second-value")
     other, _ = saved_card(owner, "C", site="id.shop.example", login="foreign", password="different-value")
     vault_path = API + "/identities/" + first + "/vault"
-    assert owner.patch(vault_path, json={"version": 1, "password": "current-value"}).status_code == 200
+    assert owner.patch(vault_path, json={"version": 1, "box": box(first, 2, "current-value")}).status_code == 200
     grant = unlock(client).json()["grant"]
     listing = call(client, "list", grant, origin=SITE + ":443")
-    assert listing.json() == {"items": [
+    assert listing.json() == {"key_id": KEY_ID, "items": [
         {"id": first, "label": "A", "login": "shop-user", "address": first_address},
         {"id": second, "label": "B", "login": second_address, "address": second_address},
     ]}
@@ -54,16 +57,20 @@ def test_choose_one_of_two_cards_only_current_password_and_exact_origin(station)
         other_grant = unlock(client, origin=different).json()["grant"]
         assert call(client, "fill", other_grant, origin=different, identity_id=first).status_code == 404
     assert call(client, "fill", grant, identity_id=other).status_code == 404
-    assert call(client, "fill", grant, identity_id=first).json() == {
-        "login": "shop-user", "address": first_address, "password": "current-value"}
-    assert call(client, "fill", grant, identity_id=second).json() == {
-        "login": second_address, "address": second_address, "password": "second-value"}
-    assert owner.patch(vault_path, json={"version": 2, "password": None}).status_code == 200
+    for ident, login, address, expected in [
+        (first, "shop-user", first_address, "current-value"),
+        (second, second_address, second_address, "second-value"),
+    ]:
+        selected = call(client, "fill", grant, identity_id=ident).json()
+        encrypted = selected.pop("box")
+        assert selected == {"login": login, "address": address}
+        assert encrypted["id"] == ident and decrypt(encrypted)[0]["value"] == expected
+    assert owner.patch(vault_path, json={"version": 2, "box": None}).status_code == 200
     assert call(client, "fill", grant, identity_id=first).status_code == 404
     assert owner.patch(API + "/identities/" + second + "/email-settings",
                        json={"state": "disabled", "version": 1}).status_code == 200
     assert call(client, "fill", grant, identity_id=second).status_code == 404
-    assert call(client, "list", grant).json() == {"items": []}
+    assert call(client, "list", grant).json() == {"key_id": KEY_ID, "items": []}
 
 
 def test_installation_owner_revocation_signature_and_expiry(station, monkeypatch):
@@ -83,7 +90,7 @@ def test_installation_owner_revocation_signature_and_expiry(station, monkeypatch
     for other_client in (another, outsider):
         assert call(other_client, "fill", grant, identity_id=card).json()["error"]["code"] == "GRANT_REQUIRED"
     outsider_grant = unlock(outsider).json()["grant"]
-    assert call(outsider, "list", outsider_grant).json() == {"items": []}
+    assert call(outsider, "list", outsider_grant).json() == {"key_id": None, "items": []}
     assert call(outsider, "fill", outsider_grant, identity_id=card).status_code == 404
     assert call(client, "list", str(issued["expires_at"] + 600) + "." + grant.split(".")[1]).status_code == 403
     with monkeypatch.context() as clock:

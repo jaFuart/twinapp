@@ -10,8 +10,10 @@ from playwright.sync_api import expect, sync_playwright
 
 from chromium_registration import CABINET, verified_account
 from contact_tools import fits_mobile
+from vault_fixture import new_vault, encrypt_box, passwords
 
 
+VAULT_KEY, KEY_ID = new_vault()
 API = CABINET + "/api/v1"
 SITE = "https://csv-shop.example.test:8443"
 OLD_HOST = "old-import.example.test"
@@ -39,10 +41,11 @@ def seed(client, email, password):
     auth = client.post(API + "/auth/login", json={"email": email, "password": password}, headers=origin)
     headers = {**origin, "X-CSRF-Token": auth.raise_for_status().json()["csrf_token"]}
     client.post(API + "/auth/step-up", headers=headers, json={"password": password}).raise_for_status()
+    client.post(API + "/vault/key", headers=headers, json={"key_id": KEY_ID, "items": []}).raise_for_status()
     existing = client.post(API + "/identities", headers=headers, json={"label": "Сохранённый аккаунт",
                            "site_host": OLD_HOST}).raise_for_status().json()["id"]
     client.patch(API + "/identities/" + existing + "/vault", headers=headers,
-                 json={"version": 0, "username": "AlreadySaved", "password": OLD_SECRET}).raise_for_status()
+                 json={"version": 0, "username": "AlreadySaved", "box": encrypt_box(VAULT_KEY, existing, 1, OLD_SECRET)}).raise_for_status()
     return headers, existing
 
 
@@ -51,8 +54,8 @@ def contacts(client):
 
 
 def reveal(client, ident, headers):
-    return client.post(API + "/identities/" + ident + "/vault/reveal", json={"field": "password"},
-                       headers=headers).raise_for_status().json()["password"]
+    reply = client.get(API + "/identities/" + ident + "/vault", headers=headers).raise_for_status()
+    return passwords(VAULT_KEY, ident, reply.json())[0]
 
 
 def preview(dialog, account_password, rows):
@@ -113,14 +116,18 @@ def check_ui(client, page, email, password):
     expect(submit).to_be_enabled()
     check_network(requests)
     submit.click()
+    dialog.get_by_label("Ключ хранилища", exact=True).fill(VAULT_KEY)
+    dialog.get_by_role("button", name="Разблокировать", exact=True).click()
+    dialog.get_by_role("button", name="Зашифровать и импортировать (1)", exact=True).click()
     expect(dialog.get_by_role("heading", name="Результат импорта")).to_be_visible()
     expect(dialog.get_by_role("status")).to_contain_text("Создано карточек — 1")
     expect(dialog.get_by_role("status")).to_contain_text("Пропущено по выбору — 1")
     commits = [json.loads(payload)["rows"] for url, payload in requests if urlsplit(url).path.endswith("/imports/chrome/commit")]
     assert len(commits) == 1 and len(commits[0]) == 1
     selected = commits[0][0]
-    assert selected["row"] == 2 and selected["origin"] == SITE and selected["password"] == PASSWORD
-    assert set(selected) == {"row", "name", "origin", "username", "password"}
+    assert selected["row"] == 2 and selected["origin"] == SITE and selected["box"]["version"] == 1
+    assert set(selected) == {"row", "name", "origin", "username", "box"}
+    assert all("SENSITIVE_PASS_" not in payload and VAULT_KEY not in payload for _, payload in requests)
     entries = contacts(client)
     assert entries["quota"]["used"] == 2 and len(entries["items"]) == 2
     created = next(item for item in entries["items"] if item["id"] != existing)

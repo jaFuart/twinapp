@@ -12,8 +12,8 @@ from http.cookiejar import CookieJar
 from urllib.parse import quote, urlsplit
 from urllib.request import build_opener, HTTPCookieProcessor, ProxyHandler
 
-from local_autofill import APP, FIXTURE, SERVICE, click, https_origin, labeled, picker
-from local_mail import ORIGIN, Phone, new_account, post_json, wifi_target
+from local_autofill import APP, FIXTURE, SERVICE, click, enter_key, https_origin, labeled, picker, start_vault
+from local_mail import ORIGIN, Phone, new_account, wifi_target
 
 
 def open_form(phone, web, registration, origin, attempt, native_variant, scenario=None, repeat=False):
@@ -62,7 +62,7 @@ def check_registration(phone):
     raise AssertionError("Registration form did not accept the saved address and matching passwords")
 
 
-def exercise(phone, http, origin, web, native_variant):
+def exercise(phone, http, origin, web, native_variant, key):
     attempt = secrets.token_hex(8)
     label = "Firefox" if web else "native app"
     def cards():
@@ -71,6 +71,8 @@ def exercise(phone, http, origin, web, native_variant):
 
     before = set(cards())
     open_form(phone, web, True, origin, attempt, native_variant)
+    if key is not None:
+        enter_key(phone, key)
     phone.find(lambda n: labeled(n, "Сохранить и заполнить"), "new registration preview")
     click(phone, "Другой вариант")
     click(phone, "Отмена")
@@ -133,7 +135,7 @@ def run(adb, serial, wifi, origin, target, owner=None, native_variant="shop"):
     assert "wlan0" in phone.run("shell", "ip", "route", "get", urlsplit(wifi).hostname)
     http = build_opener(ProxyHandler({}), HTTPCookieProcessor(CookieJar()))
     email, password = owner or new_account(http)
-    post_json(http, "auth/login", {"email": email, "password": password})
+    key, _ = start_vault(http, email, password)
     previous = phone.run("shell", "settings", "get", "secure", "autofill_service").strip()
     try:
         phone.run("shell", "settings", "put", "secure", "autofill_service", SERVICE)
@@ -146,9 +148,10 @@ def run(adb, serial, wifi, origin, target, owner=None, native_variant="shop"):
         click(phone, "Войти")
         phone.find(lambda n: n["text"] == "Выключить автозаполнение", "enabled system service")
         if target in ("native", "both"):
-            exercise(phone, http, origin, False, native_variant)
+            exercise(phone, http, origin, False, native_variant, key)
+            key = None
         if target in ("firefox", "both"):
-            exercise(phone, http, origin, True, native_variant)
+            exercise(phone, http, origin, True, native_variant, key)
             verify_form_excluded(phone, origin, "/reset-password")
             verify_form_excluded(phone, origin, "/register?scenario=readonly")
     finally:

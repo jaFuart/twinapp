@@ -1,18 +1,25 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { api, ApiError } from "./data";
-import "./vault.css";
+import { VaultAccess, lockVault } from "./vault-access";
+import {
+  decryptHistory,
+  encryptHistory,
+  type VaultKey,
+  type PasswordBox,
+  type Entry,
+} from "../../extension/vault-crypto.js";
 
 type Summary = {
   version: number;
   username: string;
   password_count: number;
   has_totp: boolean;
+  box: PasswordBox | null;
 };
-type Entry = { value: string; set_at: number };
 type Patch = {
   version: number;
   username?: string;
-  password?: string | null;
+  box?: PasswordBox | null;
   totp_secret?: string | null;
 };
 type Copy = (value: string) => void;
@@ -135,14 +142,16 @@ export function IdentityCredentials({
       кодов для сайта.
     </p>
   ) : (
-    <Vault key={id} path={"/identities/" + encodeURIComponent(id) + "/vault"} />
+    <VaultAccess key={id}>
+      {(key) => <Vault id={id} vaultKey={key} />}
+    </VaultAccess>
   );
 }
 
-function Vault({ path }: { path: string }) {
+function Vault({ id, vaultKey }: { id: string; vaultKey: VaultKey }) {
+  const path = "/identities/" + encodeURIComponent(id) + "/vault";
   const container = useRef<HTMLElement>(null);
   const [meta, setMeta] = useState<Summary | null>(null);
-  const [locked, setLocked] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [status, setStatus] = useState("");
@@ -158,8 +167,6 @@ function Vault({ path }: { path: string }) {
   const [revealed, setRevealed] = useState("");
   const [history, setHistory] = useState<Entry[] | null>(null);
   const [codeOpen, setCodeOpen] = useState(false);
-  const [unlockPassword, setUnlockPassword] = useState("");
-  const [factor, setFactor] = useState("");
 
   async function copy(value: string) {
     try {
@@ -196,11 +203,7 @@ function Vault({ path }: { path: string }) {
   }
   function handleError(reason: unknown) {
     if (reason instanceof ApiError && reason.code === "STEP_UP_REQUIRED") {
-      hideValues();
-      setEditing(false);
-      forgetDraft();
-      setMeta(null);
-      setLocked(true);
+      lockVault();
     } else {
       setError((reason as Error).message);
       if (reason instanceof ApiError && reason.code === "VERSION_CONFLICT")
@@ -213,7 +216,6 @@ function Vault({ path }: { path: string }) {
       .then((value) => {
         if (alive) {
           setMeta(value);
-          setLocked(false);
         }
       })
       .catch((reason) => {
@@ -235,26 +237,6 @@ function Vault({ path }: { path: string }) {
       document.removeEventListener("visibilitychange", onHidden);
     };
   }, [revealed, history, codeOpen]);
-  async function unlock(e: FormEvent) {
-    e.preventDefault();
-    if (busy) return;
-    setBusy(true);
-    setError("");
-    try {
-      await api("/auth/step-up", "POST", {
-        password: unlockPassword,
-        code: factor || null,
-      });
-      setMeta(await api<Summary>(path));
-      setLocked(false);
-    } catch (reason) {
-      handleError(reason);
-    } finally {
-      setBusy(false);
-      setUnlockPassword("");
-      setFactor("");
-    }
-  }
   function startEditing() {
     if (!meta) return;
     hideValues();
@@ -278,14 +260,41 @@ function Vault({ path }: { path: string }) {
     if (busy || !meta || conflict) return;
     const patch: Patch = { version: meta.version };
     if (login.trim() !== meta.username) patch.username = login.trim();
-    if (removePassword || password)
-      patch.password = removePassword ? null : password;
     if (removeTotp || secret.trim())
       patch.totp_secret = removeTotp ? null : secret.trim();
     setBusy(true);
     setError("");
     setStatus("");
     try {
+      const entries = await decryptHistory(
+        vaultKey,
+        id,
+        meta.version,
+        meta.box,
+      );
+      if (password.includes("\0"))
+        throw new Error("Недопустимый символ в пароле.");
+      const changed = !!password && entries[0]?.value !== password;
+      if (changed) {
+        entries.unshift({
+          value: password,
+          set_at: Math.floor(Date.now() / 1000),
+        });
+        entries.splice(5);
+      }
+      if (removePassword) patch.box = null;
+      else if (
+        entries.length &&
+        (changed ||
+          patch.username !== undefined ||
+          patch.totp_secret !== undefined)
+      )
+        patch.box = await encryptHistory(
+          vaultKey,
+          id,
+          meta.version + 1,
+          entries,
+        );
       const value = await api<Summary>(path, "PATCH", patch);
       setMeta(value);
       setEditing(false);
@@ -304,16 +313,16 @@ function Vault({ path }: { path: string }) {
     setStatus("");
     hideValues();
     try {
-      if (field === "history")
-        setHistory(
-          (await api<{ items: Entry[] }>(path + "/reveal", "POST", { field }))
-            .items,
-        );
-      else
-        setRevealed(
-          (await api<{ password: string }>(path + "/reveal", "POST", { field }))
-            .password,
-        );
+      const current = await api<Summary>(path);
+      const entries = await decryptHistory(
+        vaultKey,
+        id,
+        current.version,
+        current.box,
+      );
+      setMeta(current);
+      if (field === "history") setHistory(entries);
+      else setRevealed(entries[0]?.value ?? "");
     } catch (reason) {
       handleError(reason);
     } finally {
@@ -321,43 +330,6 @@ function Vault({ path }: { path: string }) {
     }
   }
 
-  if (locked)
-    return (
-      <form className="form vault-area" onSubmit={unlock}>
-        <h3>Данные для входа</h3>
-        <p className="muted">
-          Подтвердите вход в Укрытие, чтобы открыть данные сайта.
-        </p>
-        <label>
-          Пароль от Укрытия
-          <input
-            required
-            autoComplete="current-password"
-            type="password"
-            maxLength={1024}
-            value={unlockPassword}
-            onChange={(e) => setUnlockPassword(e.target.value)}
-          />
-        </label>
-        <label>
-          Код MFA, если включён
-          <input
-            autoComplete="one-time-code"
-            maxLength={64}
-            value={factor}
-            onChange={(e) => setFactor(e.target.value)}
-          />
-        </label>
-        {error && (
-          <p className="error" role="alert">
-            {error}
-          </p>
-        )}
-        <button className="btn primary" disabled={busy}>
-          Открыть данные
-        </button>
-      </form>
-    );
   if (!meta)
     return (
       <div className="vault-area">

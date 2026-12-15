@@ -2,7 +2,7 @@
 from urllib.parse import urlsplit
 
 from fastapi import APIRouter, Depends, HTTPException
-from pydantic import Field, SecretStr
+from pydantic import Field
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
@@ -14,7 +14,7 @@ from .extension_credentials import DEMO_ORIGIN
 from .models import Identity, User
 from .phone_lab import local_enabled
 from .routes import allocate_identity, quota
-from .vault import INVALID_TEXT, IdentityVault, password_history, store_vault, vault_contents
+from .vault import INVALID_TEXT, IdentityVault, PasswordBox, checked_box, require_key, store_vault, vault_contents
 
 
 router = APIRouter(prefix="/imports/chrome", tags=["Импорт паролей"])
@@ -29,7 +29,7 @@ class PreviewRow(Input):
 
 
 class ImportRow(PreviewRow):
-    password: SecretStr
+    box: PasswordBox
 
 
 class PreviewBatch(Input):
@@ -72,7 +72,8 @@ def existing_logins(db: Session, owner: User, lock: bool) -> set[tuple[str, str]
         origins = [binding or "https://" + contact.site_host]
         if not binding and local_enabled() and contact.site_host == urlsplit(DEMO_ORIGIN).hostname:
             origins.append(DEMO_ORIGIN)
-        data, _ = vault_contents(vault, owner.id, contact.id)
+        # Preview only compares login metadata, even before migration is confirmed.
+        data, _ = vault_contents(vault, owner.id, contact.id, migrating=not lock)
         for origin in origins:
             existing.add((origin, data["username"]))
             if not data["username"] and contact.address:
@@ -81,11 +82,12 @@ def existing_logins(db: Session, owner: User, lock: bool) -> set[tuple[str, str]
 
 
 def create_card(db: Session, owner: User, source: ImportRow, label: str, origin: str, host: str):
-    contact = allocate_identity(db, owner, label, host)
+    box = checked_box(source.box, owner.vault_key_id, source.box.id, 0, count=1)
+    contact = allocate_identity(db, owner, label, host, identity_id=source.box.id)
     contact.login_origin = origin
     data, context = vault_contents(None, owner.id, contact.id)
     data["username"] = source.username
-    data["passwords"] = password_history([], source.password.get_secret_value())
+    data["box"] = box
     store_vault(db, contact.id, None, data, context)
 
 
@@ -99,6 +101,8 @@ def process_rows(db, owner, rows, commit):
         owner = lock_account(db, owner.id)
         if owner.status != "active":
             fail(403, "ACCOUNT_SUSPENDED", "Операции с аккаунтом приостановлены")
+        for source in rows:
+            require_key(owner.vault_key_id, source.box.key_id)
     remaining = remaining_slots(db, owner)
     existing = existing_logins(db, owner, commit)
     seen = set()
@@ -117,11 +121,6 @@ def process_rows(db, owner, rows, commit):
             item["reason"] = "Проверьте название и логин (до 254 символов)."
             continue
         item.update(label=label or host, username=source.username)
-        if commit:
-            password = source.password.get_secret_value()
-            if not 1 <= len(password) <= 1024 or INVALID_TEXT.search(password):
-                item["reason"] = "Нужен пароль длиной от 1 до 1024 символов."
-                continue
         key = (origin, source.username)
         if key in seen:
             item["status"] = "duplicate_file"

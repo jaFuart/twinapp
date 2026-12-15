@@ -9,11 +9,18 @@ from app.core import now
 from app.extension_credentials import DEMO_ORIGIN
 from app.mail_models import MailReceipt
 from app.models import Identity, Message
-from app.vault import IdentityVault
+from vault_client import enable, box
 from test_extension import pair
 from test_extension_credentials import SITE, call, unlock
 from test_extension_registration import register
-from test_platform import API, account, station
+from test_platform import API, PASSWORD, account, station
+
+
+def vault_owner(station, email):
+    owner = account(station, email)
+    owner.post(API + "/auth/step-up", json={"password": PASSWORD}).raise_for_status()
+    enable(owner)
+    return owner
 
 
 def deliver(factory, address, body="Verification code: 001234", subject="Verify your email",
@@ -42,7 +49,7 @@ def lookup(client, grant, ticket, origin=SITE):
 
 
 def test_freshness_starts_at_intake_and_latest_resend_wins(station, monkeypatch):
-    client = pair(account(station, "code-fresh@local.test"))
+    client = pair(vault_owner(station, "code-fresh@local.test"))
     grant = unlock(client).json()["grant"]
     card = register(client, grant).json()
     address = card["address"]
@@ -80,7 +87,7 @@ def test_freshness_starts_at_intake_and_latest_resend_wins(station, monkeypatch)
 
 
 def test_recipient_sender_envelope_and_folder(station):
-    client = pair(account(station, "code-mail@local.test"))
+    client = pair(vault_owner(station, "code-mail@local.test"))
     grant = unlock(client).json()["grant"]
     card = register(client, grant).json()
     ticket = start(client, grant, card).json()["ticket"]
@@ -103,7 +110,7 @@ def test_recipient_sender_envelope_and_folder(station):
 
 
 def test_new_ticket_supersedes_older_attempt_even_at_same_clock_tick(station, monkeypatch):
-    owner = account(station, "code-attempts@local.test")
+    owner = vault_owner(station, "code-attempts@local.test")
     first, second = pair(owner), pair(owner)
     grant1, grant2 = unlock(first).json()["grant"], unlock(second).json()["grant"]
     card = register(first, grant1).json()
@@ -117,7 +124,7 @@ def test_new_ticket_supersedes_older_attempt_even_at_same_clock_tick(station, mo
 
 
 def test_demo_sender_and_registration_ticket_bindings(station):
-    owner = account(station, "code-bound@local.test")
+    owner = vault_owner(station, "code-bound@local.test")
     client = pair(owner)
     grant = unlock(client, DEMO_ORIGIN).json()["grant"]
     card = register(client, grant, origin=DEMO_ORIGIN).json()
@@ -136,8 +143,8 @@ def test_demo_sender_and_registration_ticket_bindings(station):
     for other_client in (pair(owner), pair(account(station, "other-code@local.test"))):
         separate_grant = unlock(other_client, DEMO_ORIGIN).json()["grant"]
         assert lookup(other_client, separate_grant, ticket, DEMO_ORIGIN).status_code == 410
-    with station.begin() as db:
-        db.get(IdentityVault, card["id"]).version += 1
+    owner.patch(API + "/identities/" + card["id"] + "/vault",
+                json={"version": 1, "box": box(card["id"], 2, "changed")}).raise_for_status()
     assert lookup(client, grant, ticket, DEMO_ORIGIN).status_code == 409
     new_ticket = start(client, grant, card, DEMO_ORIGIN).json()["ticket"]
     with station.begin() as db:

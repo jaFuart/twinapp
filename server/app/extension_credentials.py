@@ -4,7 +4,7 @@ import re
 from typing import Literal
 
 from fastapi import APIRouter, Depends, Request
-from pydantic import Field, SecretStr
+from pydantic import Field
 from sqlalchemy import and_, or_, select
 from sqlalchemy.orm import Session
 
@@ -15,7 +15,7 @@ from .extension import Site, alias_candidates, canonical_site, extension_session
 from .models import AndroidAutofillBinding, Identity
 from .phone_lab import local_enabled
 from .routes import allocate_identity, quota
-from .vault import INVALID_TEXT, IdentityVault, password_history, store_vault, vault_contents
+from .vault import INVALID_TEXT, IdentityVault, PasswordBox, checked_box, require_key, store_vault, vault_contents
 
 
 router = APIRouter(prefix="/extension/credentials", tags=["Подстановка данных для входа"])
@@ -40,7 +40,7 @@ class LoginToSave(Input):
 
 
 class SaveChoice(LoginToSave):
-    password: SecretStr = Field(min_length=1, max_length=1024)
+    box: PasswordBox
     action: Literal["create", "update"]
     identity_id: str | None = Field(default=None, min_length=1, max_length=36)
     version: int | None = Field(default=None, ge=0)
@@ -55,7 +55,7 @@ class SaveCredential(Selection, SaveChoice):
 
 
 class RegistrationPassword(Input):
-    password: SecretStr = Field(min_length=16, max_length=64)
+    box: PasswordBox
     expected_id: str | None = Field(default=None, min_length=1, max_length=36)
 
 
@@ -90,7 +90,7 @@ def unlock(body: Unlock, request: Request, credentials=Depends(extension_session
     expiry = min(now() + LIFETIME, installation.expires_at)
     grant = f"{expiry}.{signature(owner, installation, origin, expiry)}"
     db.commit()
-    return {"grant": grant, "expires_at": expiry}
+    return {"grant": grant, "expires_at": expiry, "key_id": owner.vault_key_id}
 
 
 def authorized_site(body, credentials):
@@ -124,19 +124,21 @@ def with_vaults(contacts):
 
 @router.post("/list")
 def cards(body: Selection, credentials=Depends(extension_session), db: Session = Depends(get_db)):
-    return list_credentials(db, matching_cards(body, credentials))
+    return list_credentials(db, credentials[0], matching_cards(body, credentials))
 
 
-def list_credentials(db, contacts):
+def list_credentials(db, owner, contacts):
+    if not owner.vault_key_id:
+        return {"key_id": None, "items": []}
     query = with_vaults(contacts).order_by(Identity.label, Identity.id)
     items = []
     for contact, vault in db.execute(query):
         data, _ = vault_contents(vault, contact.user_id, contact.id)
-        if data["passwords"]:
+        if data["box"]:
             items.append({"id": contact.id, "label": contact.label, "login": data["username"] or contact.address,
                           "address": contact.address})
     db.commit()
-    return {"items": items}
+    return {"items": items, "key_id": owner.vault_key_id}
 
 
 @router.post("/fill")
@@ -150,9 +152,9 @@ def selected_credentials(db, contacts, identity_id):
     if selected:
         contact, vault = selected
         data, _ = vault_contents(vault, contact.user_id, contact.id)
-        if data["passwords"]:
+        if data["box"]:
             result = {"login": data["username"] or contact.address, "address": contact.address,
-                      "password": data["passwords"][0]["value"]}
+                      "box": data["box"]}
             db.commit()
             return result
     fail(404, "CREDENTIAL_UNAVAILABLE", "У карточки больше нет доступных данных для входа на этот сайт")
@@ -180,9 +182,9 @@ def registration_plan(db, owner, origin, host, *, app_binding=None, mobile=False
     vault = db.get(IdentityVault, contact.id)
     data, context = vault_contents(vault, owner.id, contact.id)
     if (contact.login_origin not in (None, origin) or data["username"] not in ("", contact.address)
-            or (data["passwords"] and not data["username"])):
+            or (data["box"] and not data["username"])):
         return {"state": "unavailable", "reason": "different_login"}, None
-    if mobile and not data["passwords"]:
+    if mobile and not data["box"]:
         # A new password on a shared card would become available to another target.
         others = select(AndroidAutofillBinding.identity_id).where(AndroidAutofillBinding.identity_id == contact.id)
         if app_binding is not None:
@@ -192,7 +194,7 @@ def registration_plan(db, owner, origin, host, *, app_binding=None, mobile=False
                                       AndroidAutofillBinding.cert_sha256 != app_binding.cert_sha256))
         if db.scalar(others.limit(1)) is not None:
             return {"state": "unavailable", "reason": "different_login"}, None
-    state = "saved" if data["passwords"] else "empty"
+    state = "saved" if data["box"] else "empty"
     return {"state": state, "id": contact.id, "address": contact.address}, (contact, vault, data, context)
 
 
@@ -204,11 +206,15 @@ def registration_status(body: Selection, credentials=Depends(extension_session),
 
 
 def registration_preview(db, owner, plan):
-    result, _ = plan
+    result, existing = plan
     if result["state"] == "new":
         budget = quota(db, owner)
         if budget["used"] >= budget["limit"]:
             result = {"state": "unavailable", "reason": "quota"}
+    result["key_id"] = owner.vault_key_id
+    result["version"] = existing[1].version if existing and existing[1] else 0
+    if result["state"] == "saved":
+        result["box"] = existing[2]["box"]
     db.commit()
     return result
 
@@ -224,16 +230,14 @@ def register_credential(body: RegisterCredential, credentials=Depends(extension_
 def save_registration(db, owner, body, registration, *, label, host="", origin=None, app_binding=None,
                       address_bounds=None):
     """Commit the alias, target binding and password together while holding the account lock."""
-    password = body.password.get_secret_value()
-    if INVALID_TEXT.search(password):
-        fail(422, "INVALID_PASSWORD", "Проверьте символы пароля")
+    require_key(owner.vault_key_id, body.box.key_id)
     plan, existing = registration
     if plan["state"] == "unavailable":
         fail(409, "REGISTRATION_UNAVAILABLE", "Этот адрес недоступен для регистрации", reason=plan["reason"])
     if body.expected_id is not None and body.expected_id != plan.get("id"):
         fail(409, "REGISTRATION_CHANGED", "Карточка изменилась. Проверьте адрес ещё раз")
     if existing is None:
-        contact = allocate_identity(db, owner, label, host)
+        contact = allocate_identity(db, owner, label, host, identity_id=body.box.id)
         if app_binding is not None:
             db.add(AndroidAutofillBinding(identity_id=contact.id, package_name=app_binding.package_name,
                                           cert_sha256=app_binding.cert_sha256))
@@ -243,7 +247,7 @@ def save_registration(db, owner, body, registration, *, label, host="", origin=N
     else:
         contact, vault, data, context = existing
         if plan["state"] == "saved":
-            if data["passwords"][0]["value"] != password:
+            if data["box"] != body.box.model_dump():
                 fail(409, "REGISTRATION_CHANGED", "У этого адреса уже есть пароль. Проверьте карточку")
             status = "unchanged"
         elif body.expected_id != contact.id:
@@ -259,7 +263,7 @@ def save_registration(db, owner, body, registration, *, label, host="", origin=N
             contact.version += 1
     if status != "unchanged":
         data["username"] = contact.address
-        data["passwords"] = password_history(data["passwords"], password)
+        data["box"] = checked_box(body.box, owner.vault_key_id, contact.id, vault.version if vault else 0, count=1)
         store_vault(db, contact.id, vault, data, context)
     db.commit()
     return {"id": contact.id, "address": contact.address, "status": status}
@@ -294,15 +298,15 @@ def save_options(body: SaveOptions, credentials=Depends(extension_session), db: 
 
 def login_save_options(db, owner, contacts, login, *, include_address=False):
     items = []
-    for contact, row, _, _ in matching_logins(db, contacts, login):
-        item = {"id": contact.id, "label": contact.label, "version": row.version if row else 0}
+    for contact, row, data, _ in matching_logins(db, contacts, login):
+        item = {"id": contact.id, "label": contact.label, "version": row.version if row else 0, "box": data["box"]}
         if include_address:
             item["address"] = contact.address
         items.append(item)
     items.sort(key=lambda item: (item["label"], item["id"]))
     budget = quota(db, owner)
     db.commit()
-    return {"items": items, "can_create": not items and budget["used"] < budget["limit"]}
+    return {"items": items, "can_create": not items and budget["used"] < budget["limit"], "key_id": owner.vault_key_id}
 
 
 @router.post("/save")
@@ -323,13 +327,11 @@ def save_login(db, owner, body, contacts, *, label, host="", origin=None, app_bi
     elif body.identity_id is not None or body.version is not None:
         fail(422, "INVALID_SELECTION", "Для создания карточки выберите новый логин")
 
-    password = body.password.get_secret_value()
-    if INVALID_TEXT.search(password):
-        fail(422, "INVALID_PASSWORD", "Проверьте символы пароля")
+    require_key(owner.vault_key_id, body.box.key_id)
     matches = matching_logins(db, contacts, body.login, lock=True)
     if matches:
         contact, row, data, context = matches[0]
-        if len(matches) == 1 and data["passwords"] and data["passwords"][0]["value"] == password:
+        if len(matches) == 1 and data["box"] == body.box.model_dump():
             db.commit()
             return {"status": "unchanged", "id": contact.id}
         if not updating:
@@ -343,7 +345,7 @@ def save_login(db, owner, body, contacts, *, label, host="", origin=None, app_bi
     elif updating:
         fail(404, "CREDENTIAL_UNAVAILABLE", "Карточка для этого входа больше недоступна")
     else:
-        contact = allocate_identity(db, owner, label, host)
+        contact = allocate_identity(db, owner, label, host, identity_id=body.box.id)
         contact.login_origin = origin
         if app_binding is not None:
             db.add(AndroidAutofillBinding(identity_id=contact.id, package_name=app_binding.package_name,
@@ -353,7 +355,8 @@ def save_login(db, owner, body, contacts, *, label, host="", origin=None, app_bi
         status = "created"
 
     data["username"] = body.login
-    data["passwords"] = password_history(data["passwords"], password)
+    data["box"] = checked_box(body.box, owner.vault_key_id, contact.id, row.version if row else 0,
+                              count=None if data["box"] else 1)
     store_vault(db, contact.id, row, data, context)
     db.commit()
     return {"status": status, "id": contact.id}

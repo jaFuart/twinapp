@@ -7,6 +7,7 @@ FROM node:24-alpine AS build
 WORKDIR /app
 COPY package*.json ./
 RUN npm ci
+COPY --from=chromium_extension vault-crypto.js vault-crypto.d.ts master-key.js master-key.d.ts /extension/
 COPY . .
 RUN npm run build
 FROM nginx:stable-alpine

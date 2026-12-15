@@ -31,6 +31,7 @@ public final class RegistrationActivity extends FormFillActivity {
             return;
         }
         request(() -> api.autofillRegistrationStatus(target), plan -> {
+            if (!unlocked(plan)) return;
             String state = plan.optString("state");
             if ("unavailable".equals(state)) {
                 note(unavailable(plan.optString("reason")));
@@ -106,7 +107,7 @@ public final class RegistrationActivity extends FormFillActivity {
         screen("Сохранение карточки");
         request(() -> {
             if (!authorized(account)) throw expired();
-            return account.autofillRegister(target, password, expectedId, appLabel,
+            return account.autofillRegister(target, password, expectedId, plan.optInt("version"), appLabel,
                     ticket.form.minAddressLength, ticket.form.maxAddressLength);
         }, result -> {
             String address = result.optString("address");

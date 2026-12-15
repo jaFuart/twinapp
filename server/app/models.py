@@ -11,6 +11,7 @@ class User(Base):
     email: Mapped[str] = mapped_column(Text)
     email_digest: Mapped[str] = mapped_column(String(64), unique=True)
     password_hash: Mapped[str] = mapped_column(Text)
+    vault_key_id: Mapped[str | None] = mapped_column(String(43))
     created_at: Mapped[int] = mapped_column(default=now)
     verified_at: Mapped[int | None]
     forwarding: Mapped[str | None] = mapped_column(Text)

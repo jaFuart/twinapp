@@ -108,7 +108,7 @@ def toolbar_popup(context, shop):
         browser.detach()
 
 
-def check_vault_action(context, shop, alias, cabinet):
+def check_vault_action(context, shop, alias, cabinet, vault_key):
     with toolbar_popup(context, shop) as popup:
         popup.wait("document.querySelector('#vault')?.getClientRects().length", "cabinet shortcut")
         assert popup.evaluate("document.querySelector('#address').value") == alias
@@ -120,6 +120,8 @@ def check_vault_action(context, shop, alias, cabinet):
         dialog = page.get_by_role("dialog")
         expect(dialog.get_by_role("heading", name="shop.localhost", exact=True)).to_be_visible()
         expect(dialog.get_by_role("button", name="Вход", exact=True)).to_have_attribute("aria-pressed", "true")
+        dialog.get_by_label("Ключ хранилища", exact=True).fill(vault_key)
+        dialog.get_by_role("button", name="Разблокировать", exact=True).click()
         expect(dialog.get_by_role("heading", name="Данные для входа")).to_be_visible()
         assert page.url.startswith(cabinet + "/")
         dialog.get_by_role("button", name="Почта", exact=True).click()
@@ -130,18 +132,29 @@ def check_vault_action(context, shop, alias, cabinet):
     print("PASS real toolbar popup opened the current site's credentials tab in the signed-in cabinet", flush=True)
 
 
-def check_login_fill_action(context, shop, account_password, expected_card_id, expected_login, expected_password):
+def check_login_fill_action(context, shop, account_password, expected_card_id, expected_login, expected_password, master):
     """All values belong to the temporary local account and the local form fixture."""
     initial_url = shop.url
     shop.evaluate("window.addEventListener('submit', () => document.body.dataset.submitted = 'yes', true)")
     with toolbar_popup(context, shop) as popup:
         tabs = popup.tab_ids()
         popup.click("#login-open")
-        popup.click("#login-password")
-        popup.command("Input.insertText", {"text": account_password})
-        popup.click("#login-unlock")
+        assert popup.evaluate("document.querySelector('#login-vault-mode').value") == "master"
+        assert popup.evaluate("document.querySelector('#login-vault-key').disabled")
+        for attempt in [master + "wrong", master]:
+            popup.click("#login-password")
+            popup.command("Input.insertText", {"text": account_password})
+            popup.click("#login-master-password")
+            popup.command("Input.insertText", {"text": attempt})
+            popup.click("#login-unlock")
+            if attempt != master:
+                popup.wait("document.querySelector('#login-feedback').textContent.includes('не подошёл')",
+                           "a rejected master password")
+                assert not popup.evaluate("document.querySelector('#login-card').getClientRects().length")
         popup.wait("document.querySelector('#login-card')?.getClientRects().length", "unlocked card list")
         assert popup.evaluate("document.querySelector('#login-password').value === ''")
+        assert popup.evaluate("document.querySelector('#login-vault-key').value === ''")
+        assert popup.evaluate("document.querySelector('#login-master-password').value === ''")
         ids = popup.evaluate("[...document.querySelector('#login-card').options].map(option => option.value).filter(Boolean)")
         assert len(ids) == 2 and expected_card_id in ids
         assert popup.evaluate("document.querySelector('#login-fill').disabled")
@@ -162,5 +175,5 @@ def check_login_fill_action(context, shop, account_password, expected_card_id, e
         popup.click("#login-lock")
         popup.wait("document.querySelector('#login-open')?.getClientRects().length", "locked card list")
         assert popup.evaluate("document.querySelector('#login-card').options.length === 0")
-    print("PASS real toolbar unlock, choose among two cards, fill both fields without submit or new tab, and lock", flush=True)
+    print("PASS master password after restart, wrong password rejection, chosen card, autofill and lock", flush=True)
 

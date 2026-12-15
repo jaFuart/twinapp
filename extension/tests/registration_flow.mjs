@@ -1,9 +1,12 @@
 import assert from "node:assert/strict";
 import { registrationFlow } from "../registration-flow.js";
+import { decryptHistory, generateVaultKey, importVaultKey, updatePassword } from "../vault-crypto.js";
 
 const address = "demo@alias.example.test";
 const password = "SyntheticOnly!TestPassword2026";
-const id = "test-card";
+const id = crypto.randomUUID();
+const rawKey = generateVaultKey();
+const vault = await importVaultKey(rawKey);
 const target = { tabId: 7, origin: "https://shop.example.test", documentKey: "test-document" };
 const form = { available: true, minLength: 16, maxLength: 40 };
 const statusPath = "/credentials/registration-status";
@@ -45,6 +48,7 @@ function fixture() {
     return port;
   } } };
   const deps = {
+    vault,
     async current() { if (test.changed) throw Error("Source tab changed"); },
     async remember() {},
     async beginMail() {
@@ -52,17 +56,24 @@ function fixture() {
     },
     async call(path, body) {
       test.calls.push(path);
-      if (path === statusPath) { assert.equal(body, undefined); return { ...test.card }; }
+      if (path === statusPath) {
+        assert.equal(body, undefined);
+        return { key_id: vault.keyId, version: test.card.box?.version || 0, ...test.card };
+      }
       if (path === registerPath) {
-        assert.deepEqual(body, { expected_id: null, password });
-        test.card = { state: "saved", id, address };
+        assert.deepEqual(Object.keys(body).sort(), ["box", "expected_id"]);
+        assert.equal(body.expected_id, test.card.id || null);
+        assert.ok(!JSON.stringify(body).includes(password) && !JSON.stringify(body).includes(rawKey));
+        const history = await decryptHistory(vault, body.box.id, (test.card.version || 0) + 1, body.box);
+        assert.equal(history[0].value, password);
+        test.card = { state: "saved", id: body.box.id, address, box: body.box };
         test.changed = test.moveAfterSave;
         if (test.loseResponse) throw Error("Timed out after commit");
-        return { status: "created", id, address };
+        return { status: "created", id: test.card.id, address };
       }
       assert.equal(path, fillPath);
-      assert.deepEqual(body, { identity_id: id });
-      return { login: test.savedLogin, password, address };
+      assert.deepEqual(body, { identity_id: test.card.id });
+      return { login: test.savedLogin, box: test.card.box, address };
     }
   };
   test.run = async (action, data) => {
@@ -83,8 +94,8 @@ for (const failure of ["failFill", "moveAfterSave", "loseResponse"]) {
   assert.equal(test.closed, 1);
   test[failure] = test.changed = false;
   assert.equal((await test.run("registration-state")).state, "saved");
-  const retry = await test.run("registration-reuse", { expectedId: id });
-  assert.deepEqual(retry, { state: "filled", id, address, mailCodeAvailable: true });
+  const retry = await test.run("registration-reuse", { expectedId: test.card.id });
+  assert.deepEqual(retry, { state: "filled", id: test.card.id, address, mailCodeAvailable: true });
   assert.ok(test.mailActive);
   assert.deepEqual(test.calls, [statusPath, registerPath, statusPath, statusPath, fillPath]);
   assert.equal(test.closed, 2);
@@ -111,10 +122,23 @@ console.log("PASS saved card recovery after navigation, lost form port and lost 
 }
 {
   const test = fixture();
-  test.card = { state: "saved", id, address };
+  test.card = { state: "saved", id, address, box: await updatePassword(vault, id, 0, null, password) };
   test.savedLogin = "another-user";
   assert.equal((await test.run("registration-reuse", { expectedId: id })).state, "stale");
   assert.deepEqual(test.calls, [statusPath, fillPath]);
   assert.deepEqual(test.messages, []);
 }
 console.log("PASS preflight before write, stale selection and mismatched saved account");
+
+{
+  const test = fixture();
+  test.card = { state: "empty", id, address, version: 2 };
+  assert.equal((await test.run("registration-apply", { expectedId: id, password })).state, "filled");
+  assert.equal(test.card.id, id);
+  assert.equal(test.card.box.version, 3);
+  test.card.box.ciphertext = (test.card.box.ciphertext[0] === "A" ? "B" : "A") + test.card.box.ciphertext.slice(1);
+  test.messages = [];
+  await assert.rejects(test.run("registration-reuse", { expectedId: id }), /подлинность/);
+  assert.deepEqual(test.messages, []);
+}
+console.log("PASS ciphertext-only writes, authenticated reuse and rejection before fill on tampering");

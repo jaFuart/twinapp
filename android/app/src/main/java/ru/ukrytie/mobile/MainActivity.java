@@ -364,7 +364,10 @@ public final class MainActivity extends Activity {
     private void connect(ServerConnection target) {
         ApiClient candidate = new ApiClient(target);
         perform(true, ignored -> candidate.checkConnection(), (a, ignored) -> {
-            if (a.state.api == null || !a.state.api.server.savedValue().equals(target.savedValue())) a.disableMail();
+            if (a.state.api == null || !a.state.api.server.savedValue().equals(target.savedValue())) {
+                a.disableMail();
+                BiometricVault.clear(a);
+            }
             FillAccount.clear();
             a.state.clearAccount();
             a.state.connectionDraft = "";
@@ -440,6 +443,7 @@ public final class MainActivity extends Activity {
     private void logout() {
         if (state.pending) return;
         FillAccount.clear();
+        BiometricVault.clear(this);
         disableMail();
         perform(true, api -> { api.logout(); return null; }, (a, ignored) -> {
             a.state.clearAccount();
@@ -488,6 +492,7 @@ public final class MainActivity extends Activity {
             updateMailButton();
             fillButton = action(ui.body, "Включить автозаполнение", false, 8, this::autofillSettings);
             updateFillButton();
+            action(ui.body, "Хранилище паролей", false, 8, this::vaultSettings);
         }
         if (state.cardsLoaded && state.cards.isEmpty()) {
             LinearLayout empty = ui.panel();
@@ -505,6 +510,32 @@ public final class MainActivity extends Activity {
         if (mailButton != null) {
             mailButton.setText(MailAlerts.enabled(this) ? "Выключить уведомления" : "Включить уведомления");
         }
+    }
+
+    private void vaultSettings() {
+        String unavailable = BiometricVault.unavailable(this);
+        boolean enabled = BiometricVault.enabled(this, state.api);
+        boolean open = state.api.vaultOpen();
+        String status = open ? "Хранилище открыто." : "Хранилище заблокировано.";
+        String detail = enabled ? "Биометрия включена на этом телефоне. После отключения потребуется ключ хранилища."
+                : "Чтобы включить биометрию, при следующем вводе ключа в автозаполнении отметьте «Включить биометрию».";
+        if (unavailable != null) detail = unavailable + " Введите ключ вручную при автозаполнении.";
+        AlertDialog.Builder dialog = new AlertDialog.Builder(this).setTitle("Хранилище паролей")
+                .setMessage(status + "\n\n" + detail).setNegativeButton("Закрыть", null);
+        if (open) dialog.setPositiveButton("Заблокировать", (d, which) -> {
+            state.api.lockVault();
+            Toast.makeText(this, "Хранилище заблокировано", Toast.LENGTH_SHORT).show();
+        });
+        if (enabled) dialog.setNeutralButton("Отключить биометрию", (d, which) ->
+                new AlertDialog.Builder(this).setTitle("Отключить биометрию?")
+                        .setMessage("Хранилище заблокируется. Чтобы открыть его снова, понадобится ключ из 43 символов. Убедитесь, что он у вас есть.")
+                        .setNegativeButton("Отмена", null)
+                        .setPositiveButton("Отключить", (confirm, button) -> {
+                            state.api.lockVault();
+                            BiometricVault.clear(this);
+                            Toast.makeText(this, "Биометрия отключена", Toast.LENGTH_SHORT).show();
+                        }).show());
+        dialog.show();
     }
 
     private boolean autofillSelected() {
@@ -525,10 +556,12 @@ public final class MainActivity extends Activity {
         try {
             if (autofillSelected()) {
                 new AlertDialog.Builder(this).setTitle("Выключить автозаполнение?")
-                        .setMessage("Android перестанет предлагать карточки Укрытия в формах входа.")
+                        .setMessage("Android перестанет предлагать карточки Укрытия в формах входа. Биометрия для хранилища на этом телефоне отключится.")
                         .setNegativeButton("Отмена", null)
                         .setPositiveButton("Выключить", (dialog, which) -> {
                             manager.disableAutofillServices();
+                            state.api.lockVault();
+                            BiometricVault.clear(this);
                             SaveDraft.invalidateAll();
                             updateFillButton();
                         }).show();

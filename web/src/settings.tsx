@@ -3,6 +3,7 @@ import {
   Check,
   Mail,
   Monitor,
+  KeyRound,
   LockKeyhole,
   Download,
   Trash2,
@@ -15,6 +16,7 @@ import type { Actions } from "./detail";
 import { Toggle, Modal } from "./ui";
 import { OrdersHistory } from "./orders";
 import { ExtensionSettings } from "./extension";
+import { VaultAccess } from "./vault-access";
 
 export function Plans(a: Actions & { login: () => void }) {
   const cat = a.space.catalog;
@@ -178,6 +180,7 @@ type Device = {
 export function Settings(
   a: Actions & { login: () => void; logout: () => Promise<void> },
 ) {
+  const [showVault, setShowVault] = useState(false);
   const [email, setEmail] = useState(""),
     [error, setError] = useState(""),
     [busy, setBusy] = useState(false),
@@ -320,6 +323,38 @@ export function Settings(
   return (
     <div className="settings-stack">
       <ExtensionSettings demo={a.demo} notify={a.notify} />
+      {!a.demo && (
+        <section className="panel">
+          <div className="panel-heading">
+            <span className="icon-tile">
+              <KeyRound />
+            </span>
+            <div>
+              <h2>Пароли сайтов</h2>
+              <p>Один ключ для кабинета, расширения и Android.</p>
+            </div>
+          </div>
+          <button
+            className="btn secondary"
+            aria-haspopup="dialog"
+            onClick={() => setShowVault(true)}
+          >
+            Ключ хранилища
+          </button>
+          {showVault && (
+            <Modal title="Ключ хранилища" onClose={() => setShowVault(false)}>
+              <VaultAccess settings>
+                {() => (
+                  <p className="muted">
+                    Хранилище открыто в этой вкладке на срок до 10 минут.
+                    В расширении и на Android настройте разблокировку отдельно.
+                  </p>
+                )}
+              </VaultAccess>
+            </Modal>
+          )}
+        </section>
+      )}
       <section className="panel">
         <div className="panel-heading">
           <span className="icon-tile">

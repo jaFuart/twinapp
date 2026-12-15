@@ -1,4 +1,6 @@
 import { exchange } from "./login-form-port.js";
+import { checkVault, currentPassword } from "./vault-access.js";
+import { updatePassword } from "./vault-crypto.js";
 
 const reasons = {
   quota: "Закончились свободные места для нового адреса.",
@@ -18,9 +20,10 @@ export async function probeRegistration(target) {
   return { available: true, minLength: form.minLength, maxLength: form.maxLength };
 }
 
-export async function registrationFlow(target, form, { call, current, remember, beginMail }) {
+export async function registrationFlow(target, form, { call, current, remember, beginMail, vault }) {
   const card = await call("/credentials/registration-status");
   await current();
+  checkVault(vault, card.key_id);
   if (card.state === "unavailable") return unavailable(reasons[card.reason] || "Регистрация для этого адреса недоступна.");
   if (!["new", "empty", "saved"].includes(card.state) ||
       (card.state !== "new" && (!card.id || !validAddress(card.address)))) {
@@ -37,10 +40,11 @@ export async function registrationFlow(target, form, { call, current, remember, 
   if (reuse) {
     const stored = await call("/credentials/fill", { identity_id: card.id });
     await current();
-    if (stored.login !== card.address || stored.address !== card.address || !stored.password) {
+    if (stored.login !== card.address || stored.address !== card.address || stored.box?.version !== card.version) {
       return { state: "stale", message: "Данные карточки изменились. Проверьте адрес." };
     }
-    password = stored.password;
+    password = await currentPassword(vault, card.id, stored.box);
+    await current();
   } else if (typeof password !== "string" || password.length < 16 || password.length > 64) {
     return unavailable("Выберите длину от 16 до 64 символов и сгенерируйте пароль.");
   }
@@ -55,8 +59,11 @@ export async function registrationFlow(target, form, { call, current, remember, 
     await current();
     let saved = card;
     if (!reuse) {
+      const id = card.id || crypto.randomUUID();
+      const box = await updatePassword(vault, id, card.version, null, password);
+      await current();
       try {
-        saved = await call("/credentials/registration", { expected_id: card.id ?? null, password });
+        saved = await call("/credentials/registration", { expected_id: card.id ?? null, box });
       } catch (error) {
         if (error.status === 409 || error.code === "QUOTA_EXCEEDED") {
           return { state: "stale", message: error.message };
@@ -66,7 +73,7 @@ export async function registrationFlow(target, form, { call, current, remember, 
         }
         throw error;
       }
-      if (!saved.id || !validAddress(saved.address) || (card.id && (saved.id !== card.id || saved.address !== card.address))) {
+      if (saved.id !== id || !validAddress(saved.address) || (card.id && saved.address !== card.address)) {
         return { state: "stale", message: "Не удалось сверить адрес сохранённой карточки. Обновите её состояние." };
       }
     }

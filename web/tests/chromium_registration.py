@@ -9,12 +9,14 @@ import re
 import secrets
 import tempfile
 import time
+import uuid
 import zipfile
 from pathlib import Path
 
 import httpx
 from playwright.sync_api import expect, sync_playwright
 from extension_action import check_vault_action, load_extension, toolbar_popup
+from vault_fixture import encrypt_box
 
 
 CABINET = "http://localhost:8080"
@@ -89,7 +91,7 @@ def check_other_forms(ctx, shop):
     expect(shop.locator("input")).to_have_value("existing@private.test")
 
 
-def check_password_picker(ctx, shop, account_password, original, headers):
+def check_password_picker(ctx, shop, account_password, original, headers, vault_key, master):
     from extension_action import check_login_fill_action
 
     api = CABINET + "/api/v1"
@@ -99,19 +101,20 @@ def check_password_picker(ctx, shop, account_password, original, headers):
     chosen_password = secrets.token_urlsafe(27)
     vault_path = api + "/identities/" + original["id"] + "/vault"
     version = ctx.request.get(vault_path).json()["version"]
+    personal = encrypt_box(vault_key, original["id"], version + 1, secrets.token_urlsafe(27))
     saved = ctx.request.patch(vault_path, headers=headers,
-                              data={"version": version, "username": "shop-personal", "password": secrets.token_urlsafe(27)})
+                              data={"version": version, "username": "shop-personal", "box": personal})
     assert saved.ok
     row = {"row": 2, "name": "Рабочий аккаунт", "origin": SHOP, "username": chosen_login}
     preview = ctx.request.post(api + "/imports/chrome/preview", headers=headers, data={"rows": [row]})
     assert preview.ok and preview.json()["items"][0]["status"] == "new"
-    imported = ctx.request.post(api + "/imports/chrome/commit", headers=headers,
-                                data={"rows": [{**row, "password": chosen_password}]})
+    chosen = encrypt_box(vault_key, str(uuid.uuid4()), 1, chosen_password)
+    imported = ctx.request.post(api + "/imports/chrome/commit", headers=headers, data={"rows": [{**row, "box": chosen}]})
     assert imported.ok and imported.json()["items"][0]["status"] == "created"
     contacts = ctx.request.get(api + "/identities").json()["items"]
     alternate = next(item for item in contacts if item["label"] == row["name"] and item["login_origin"] == SHOP)
     shop.goto(SHOP + "/login/password")
-    check_login_fill_action(ctx, shop, account_password, alternate["id"], chosen_login, chosen_password)
+    check_login_fill_action(ctx, shop, account_password, alternate["id"], chosen_login, chosen_password, master)
 
 
 def fill_registration_email_code(ctx, shop, alias):
@@ -142,6 +145,29 @@ def fill_registration_email_code(ctx, shop, alias):
     print("PASS real email code filled from the shop's toolbar without opening the inbox or submitting the form", flush=True)
 
 
+def setup_vault(page, account_password):
+    page.goto(CABINET + "/#/settings")
+    page.get_by_role("button", name="Ключ хранилища", exact=True).click()
+    dialog = page.get_by_role("dialog", name="Ключ хранилища")
+    step_up = dialog.get_by_label("Пароль от Укрытия")
+    create = dialog.get_by_role("button", name="Создать ключ", exact=True)
+    expect(step_up.or_(create)).to_be_visible()
+    if step_up.is_visible():
+        step_up.fill(account_password)
+        dialog.get_by_role("button", name="Открыть данные").click()
+    create.click()
+    key = dialog.locator(".vault-key").inner_text()
+    assert len(key) == 43
+    dialog.get_by_label("Вставьте сохранённую копию ключа").fill(key)
+    with page.expect_request(lambda r: r.url.endswith("/vault/key") and r.method == "POST") as setup:
+        dialog.get_by_role("button", name="Включить шифрование").click()
+    assert key not in setup.value.post_data and setup.value.post_data_json["items"] == []
+    dialog.get_by_role("button", name="Заблокировать", exact=True).click()
+    expect(dialog.get_by_label("Ключ хранилища", exact=True)).to_be_visible()
+    page.keyboard.press("Escape")
+    return key
+
+
 def run():
     with tempfile.TemporaryDirectory(prefix="ukrytie-chromium-") as temp, httpx.Client(
             timeout=10, trust_env=False) as client, sync_playwright() as pw:
@@ -165,7 +191,9 @@ def run():
             shop.bring_to_front()
             if TEST_TOOLBAR:
                 from registration_generator import check_generator
-                alias = check_generator(ctx, shop, CABINET, SHOP, password)
+                vault_key = setup_vault(consent, password)
+                master = secrets.token_urlsafe(24)
+                alias = check_generator(ctx, shop, CABINET, SHOP, password, vault_key, master)
             else:
                 shop.get_by_role("button", name="Создать адрес").click()
                 expect(shop.get_by_label("Электронная почта")).to_have_value(ALIAS)
@@ -203,7 +231,7 @@ def run():
             expect(shop.get_by_label("Электронная почта")).to_have_value(alias)
             expect(shop.get_by_text("Адрес подставлен")).to_be_visible()
             if TEST_TOOLBAR:
-                check_vault_action(ctx, shop, alias, CABINET)
+                check_vault_action(ctx, shop, alias, CABINET, vault_key)
             check_other_forms(ctx, shop)
             ids = ctx.request.get(CABINET + "/api/v1/identities").json()
             assert len(ids["items"]) == 1 and ids["quota"]["used"] == 1
@@ -212,9 +240,9 @@ def run():
             csrf = ctx.request.get(CABINET + "/api/v1/me").json()["csrf_token"]
             headers = {"Origin": CABINET, "X-CSRF-Token": csrf}
             if TEST_TOOLBAR:
-                check_password_picker(ctx, shop, password, identity, headers)
+                check_password_picker(ctx, shop, password, identity, headers, vault_key, master)
                 from extension_save import check_save_actions
-                check_save_actions(ctx, shop, CABINET, SHOP, password, headers)
+                check_save_actions(ctx, shop, CABINET, SHOP, password, vault_key, master)
             patch = ctx.request.patch(CABINET + "/api/v1/identities/" + identity["id"] + "/email-settings",
                                       headers=headers, data={"version": identity["version"], "state": "disabled"})
             assert patch.ok

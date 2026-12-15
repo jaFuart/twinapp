@@ -4,9 +4,10 @@ import secrets
 from playwright.sync_api import expect
 
 from extension_action import toolbar_popup
+from vault_fixture import passwords
 
 
-def check_save_actions(context, shop, base, site, account_password, headers):
+def check_save_actions(context, shop, base, site, account_password, vault_key, master):
     api = base + "/api/v1"
     login = "save-" + secrets.token_hex(4)
     original, changed = secrets.token_urlsafe(27), secrets.token_urlsafe(27)
@@ -32,6 +33,9 @@ def check_save_actions(context, shop, base, site, account_password, headers):
             if unlock:
                 popup.click("#save-unlock-password")
                 popup.command("Input.insertText", {"text": account_password})
+                assert popup.evaluate("document.querySelector('#save-vault-mode').value") == "master"
+                popup.click("#save-master-password")
+                popup.command("Input.insertText", {"text": master})
                 popup.click("#save-unlock")
             popup.wait("document.querySelector('#save-login-form').getClientRects().length", "login for the site")
             assert popup.evaluate("document.querySelector('#save-login').value") == (login if captured else "")
@@ -58,9 +62,10 @@ def check_save_actions(context, shop, base, site, account_password, headers):
     target = api + "/identities/" + created["id"] + "/vault"
 
     def history():
-        response = context.request.post(target + "/reveal", headers=headers, data={"field": "history"})
+        response = context.request.get(target)
         assert response.ok
-        return [item["value"] for item in response.json()["items"]]
+        assert all(value not in response.text() for value in [original, changed, vault_key])
+        return passwords(vault_key, created["id"], response.json())
 
     assert history() == [original]
     submit(changed, remember=True)

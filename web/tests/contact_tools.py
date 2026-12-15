@@ -57,13 +57,22 @@ def totp(key, step):
 
 
 def vault(page, dialog, password):
+    sent = []
+    page.on("request", lambda request: sent.append(request.post_data or ""))
     dialog.get_by_role("button", name="Вход", exact=True).click()
     unlock = dialog.get_by_label("Пароль от Укрытия")
     add_data = dialog.get_by_role("button", name="Добавить данные")
-    expect(unlock.or_(add_data)).to_be_visible()
+    create = dialog.get_by_role("button", name="Создать ключ", exact=True)
+    expect(unlock.or_(create)).to_be_visible()
     if unlock.is_visible():
         unlock.fill(password)
         dialog.get_by_role("button", name="Открыть данные").click()
+    create.click()
+    private_key = dialog.locator(".vault-key").inner_text()
+    assert len(private_key) == 43
+    fits_mobile(page, dialog)
+    dialog.get_by_label("Вставьте сохранённую копию ключа").fill(private_key)
+    dialog.get_by_role("button", name="Включить шифрование").click()
     add_data.click()
     dialog.get_by_role("button", name="Сгенерировать логин").click()
     username = dialog.get_by_label("Логин на сайте").input_value()
@@ -85,6 +94,19 @@ def vault(page, dialog, password):
     history = dialog.get_by_role("list", name="История паролей").locator("code")
     expect(history).to_have_count(2)
     assert history.all_text_contents() == [second, first]
+    dialog.get_by_role("button", name="Заблокировать", exact=True).click()
+    expect(history).to_have_count(0)
+    key_input = dialog.get_by_label("Ключ хранилища", exact=True)
+    key_input.fill(secrets.token_urlsafe(32))
+    dialog.get_by_role("button", name="Разблокировать", exact=True).click()
+    expect(dialog.get_by_role("alert")).to_contain_text("не подходит")
+    key_input.fill(private_key)
+    dialog.get_by_role("button", name="Разблокировать", exact=True).click()
+    dialog.get_by_role("button", name="Показать пароль", exact=True).click()
+    expect(dialog.get_by_text(second, exact=True)).to_be_visible()
+    assert all(secret not in body for body in sent for secret in (first, second, private_key))
+    assert not page.evaluate("""values => values.some(secret =>
+        JSON.stringify([localStorage, sessionStorage]).includes(secret))""", [first, second, private_key])
     fits_mobile(page, dialog)
     dialog.get_by_role("button", name="Показать код").click()
     code = dialog.get_by_label("Одноразовый код сайта", exact=True)

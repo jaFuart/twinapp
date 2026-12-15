@@ -11,6 +11,7 @@ SOURCE = Path(__file__).resolve().parent
 DEV = "http://localhost:8080"
 RUNTIME = (
     "manifest.json", "config.js", "background.js", "login-form-port.js", "save-offers.js", "forms.js", "save-form.js", "popup.html",
+    "vault-crypto.js", "master-key.js", "vault-access.js", "vault-prompt.js",
     "registration-flow.js", "registration-form.js", "registration-generator.js",
     "registration-mail.js", "email-code-form.js", "registration-code-panel.js",
     "popup.css", "popup.js", "icon-48.png", "icon-128.png",

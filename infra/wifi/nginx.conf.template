@@ -57,7 +57,7 @@ http {
         ssl_certificate_key /gateway/tls/server.pem;
         ssl_protocols TLSv1.2 TLSv1.3;
         ssl_session_tickets off;
-        client_max_body_size 32k;
+        client_max_body_size 64k;
         add_header Cache-Control no-store always;
         add_header X-Content-Type-Options nosniff always;
         if ($http_host != "__AUTHORITY__") { return 421; }

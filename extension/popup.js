@@ -11,8 +11,17 @@ let saveOffer = null;
 let saveChoices = new Map();
 let saveTimer = null;
 let submittingSave = false;
-const registration = registrationPanel(loginRequest, act, () => showConnection({ state: "unlinked" }), loadSite);
+const loginVault = vaultPrompt("login");
+const saveVault = vaultPrompt("save");
+const registrationVault = vaultPrompt("registration");
+const registration = registrationPanel(loginRequest, act, () => showConnection({ state: "unlinked" }), loadSite, registrationVault);
 const mailCode = registrationCodePanel(loginRequest, act, () => showConnection({ state: "unlinked" }));
+
+function configureVault(enabled, notice = "") {
+  for (const prompt of [loginVault, saveVault, registrationVault]) prompt.configure(enabled);
+  el("vault-notice").hidden = !notice;
+  el("vault-notice").textContent = notice;
+}
 
 async function send(action, extras = {}) {
   if (sourceParam !== null && !Number.isSafeInteger(sourceTabId)) throw new Error("Ссылка на вкладку устарела.");
@@ -23,6 +32,12 @@ async function send(action, extras = {}) {
     const error = new Error(result?.message || "Не удалось связаться с расширением.");
     error.code = result?.code;
     throw error;
+  }
+  if (action === "status") configureVault(result.hasMaster === true);
+  if (["set", "forget"].includes(extras.vaultMode) &&
+      (["ready", "new", "empty", "saved"].includes(result.state) || result.available)) {
+    const saved = extras.vaultMode === "set";
+    configureVault(saved, saved ? "Мастер-пароль настроен в этом расширении." : "Локальная копия ключа удалена.");
   }
   return result;
 }
@@ -180,7 +195,7 @@ async function saveRequest(action, fields = {}) {
   const offer = saveOffer;
   if (!offer) return null;
   try {
-    const result = await loginRequest(action, { offerId: offer.id, ...fields });
+    const result = await loginRequest(action, { offerId: offer.id, captured: offer.captured, ...fields });
     if (offer !== saveOffer) return null;
     if (result.state === "unlinked") {
       finishSave("Подключите расширение к аккаунту заново.");
@@ -314,12 +329,7 @@ el("save-auth").addEventListener("submit", event => {
   event.preventDefault();
   act(el("save-unlock"), async () => {
     el("save-feedback").textContent = "Проверяю доступ…";
-    const request = saveRequest("popup-save-unlock", {
-      password: el("save-unlock-password").value,
-      code: el("save-unlock-code").value.trim() || null
-    });
-    el("save-auth").reset();
-    const result = await request;
+    const result = await saveRequest("popup-save-unlock", saveVault.take());
     if (!result) return;
     if (result.state !== "ready") throw new Error("Не удалось разблокировать карточки.");
     showSaveStep("save-login-form");
@@ -386,6 +396,7 @@ el("save-done").addEventListener("click", () => {
   else refresh().catch(showError);
 });
 window.addEventListener("pagehide", clearSave);
+window.addEventListener("pagehide", () => el("login-auth").reset());
 window.addEventListener("pagehide", registration.clear);
 window.addEventListener("pagehide", mailCode.clear);
 window.addEventListener("pageshow", event => { if (event.persisted) refresh().catch(showError); });
@@ -403,19 +414,10 @@ el("login-auth").addEventListener("submit", event => {
   event.preventDefault();
   act(el("login-unlock"), async () => {
     el("login-feedback").textContent = "Проверяю доступ…";
-    try {
-      const request = loginRequest("login-unlock", {
-        password: el("login-password").value,
-        code: el("login-code").value.trim() || null
-      });
-      el("login-auth").reset();
-      const result = await request;
-      showCards(result);
-      if (result.state === "ready") {
-        (result.items.length ? el("login-card") : el("login-lock")).focus();
-      }
-    } finally {
-      el("login-auth").reset();
+    const result = await loginRequest("login-unlock", loginVault.take());
+    showCards(result);
+    if (result.state === "ready") {
+      (result.items.length ? el("login-card") : el("login-lock")).focus();
     }
   }, el("login-feedback"));
 });

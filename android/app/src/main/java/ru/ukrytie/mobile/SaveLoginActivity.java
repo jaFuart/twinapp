@@ -62,12 +62,13 @@ public final class SaveLoginActivity extends AutofillVaultActivity {
         String login = draft.login();
         note("Логин: " + login);
         request(() -> api.autofillSaveOptions(target, login), options -> {
+            if (!unlocked(options)) return;
             JSONArray cards = options.optJSONArray("items");
             if (cards.length() == 0 && options.optBoolean("can_create")) {
                 note(draft.form.webHost == null
                         ? "Новая карточка сохранит логин и пароль и будет привязана к подписи этого приложения."
                         : "Новая карточка сохранит логин и пароль для указанного сайта.");
-                button("Создать карточку", true, () -> save(null, null));
+                button("Создать карточку", true, () -> save(null));
             } else if (cards.length() > 0) {
                 for (int i = 0; i < cards.length(); i++) {
                     JSONObject card = cards.optJSONObject(i);
@@ -76,20 +77,20 @@ public final class SaveLoginActivity extends AutofillVaultActivity {
                     if (cards.length() == 1) note("Карточка: " + label);
                     String action = cards.length() == 1 ? "Обновить пароль" :
                             "Обновить пароль · " + label + "\n" + (address.isEmpty() ? id : address);
-                    button(action, true, () -> save(id, card.optInt("version")));
+                    button(action, true, () -> save(card));
                 }
             } else note("Создание карточки недоступно для этого аккаунта.");
             button("Отмена", false, this::finish);
         }, this::vaultError);
     }
 
-    private void save(String cardId, Integer version) {
+    private void save(JSONObject card) {
         ApiClient account = api;
         String login = draft.login();
         request(() -> {
             String secret = draft.confirmedPassword(this, account);
             if (secret == null) throw new ApiClient.ApiException(0, "FORM_EXPIRED", "Откройте форму входа ещё раз.");
-            return account.autofillSave(target, login, secret, cardId, version, cardId == null ? appLabel : null);
+            return account.autofillSave(target, login, secret, card, card == null ? appLabel : null);
         }, result -> {
             String status = result.optString("status");
             String message = "created".equals(status) ? "Карточка создана" :

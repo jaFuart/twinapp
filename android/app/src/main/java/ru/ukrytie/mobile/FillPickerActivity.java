@@ -9,6 +9,7 @@ public final class FillPickerActivity extends FormFillActivity {
     @Override void showOptions() {
         screen("Выберите карточку");
         request(() -> api.autofillList(target), page -> {
+            if (!unlocked(page)) return;
             JSONArray items = page.optJSONArray("items");
             if (items == null || items.length() == 0) {
                 note(ticket.form.webHost == null

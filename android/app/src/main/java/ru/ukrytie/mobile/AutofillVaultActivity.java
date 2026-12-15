@@ -2,15 +2,21 @@ package ru.ukrytie.mobile;
 
 import android.app.Activity;
 import android.content.Intent;
+import android.os.Build;
 import android.os.Bundle;
 import android.text.InputFilter;
 import android.text.InputType;
 import android.view.View;
 import android.view.WindowManager;
+import android.view.inputmethod.EditorInfo;
+import android.view.inputmethod.InputMethodManager;
 import android.widget.Button;
+import android.widget.CheckBox;
 import android.widget.EditText;
 import android.widget.LinearLayout;
 import org.json.JSONObject;
+import java.io.IOException;
+import java.security.GeneralSecurityException;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.function.Consumer;
@@ -22,6 +28,7 @@ abstract class AutofillVaultActivity extends Activity {
     ApiClient api;
     String destination;
     private boolean pending, usingVault;
+    private Runnable dismissPrompt;
 
     abstract boolean validRequest();
     abstract void showOptions();
@@ -116,8 +123,107 @@ abstract class AutofillVaultActivity extends Activity {
         ui.error(message);
     }
 
+    final boolean unlocked(JSONObject reply) {
+        String keyId = reply.optString("key_id", "");
+        if (api.vaultReady(keyId)) return true;
+        keyScreen(keyId, "");
+        return false;
+    }
+
+    private void keyScreen(String keyId, String message) {
+        screen("Ключ хранилища");
+        boolean saved = BiometricVault.matches(this, api, keyId);
+        if (!keyId.matches("[a-zA-Z0-9_-]{43}")) {
+            note("Откройте в веб-кабинете «Настройки» → «Ключ хранилища». Создайте и сохраните ключ.");
+            button("Проверить снова", true, this::list);
+        } else {
+            String unavailable = BiometricVault.unavailable(this);
+            if (saved && unavailable == null) {
+                button("Открыть по биометрии", true, () -> prompt(keyId, null));
+                note("Или введите ключ из веб-кабинета. Хранилище откроется на 10 минут.");
+            } else {
+                note("Введите ключ из веб-кабинета. Хранилище откроется на 10 минут.");
+            }
+            LinearLayout panel = ui.panel();
+            EditText input = ui.input(panel, "Ключ из 43 символов", "",
+                    InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
+            input.setImeOptions(EditorInfo.IME_ACTION_DONE | EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING);
+            input.setSaveEnabled(false);
+            CheckBox enroll = new CheckBox(this);
+            if (!saved && unavailable == null) {
+                enroll.setText("Включить биометрию");
+                enroll.setSaveEnabled(false);
+                ui.add(panel, enroll, 6);
+            }
+            Runnable submit = () -> {
+                if (pending || !mayUnlock()) return;
+                getSystemService(InputMethodManager.class).hideSoftInputFromWindow(input.getWindowToken(), 0);
+                String text = input.getText().toString().trim();
+                input.setText("");
+                try {
+                    VaultCipher candidate = VaultCipher.unlock(text, keyId);
+                    if (enroll.isChecked()) prompt(keyId, candidate);
+                    else openVault(candidate, api.vaultEpoch());
+                } catch (GeneralSecurityException invalid) {
+                    ui.error("Ключ не подходит для этого аккаунта. Проверьте все 43 символа.");
+                }
+            };
+            input.setOnEditorActionListener((field, action, event) -> {
+                if (action != EditorInfo.IME_ACTION_DONE) return false;
+                submit.run();
+                return true;
+            });
+            button("Открыть хранилище", !saved || unavailable != null, submit);
+            if (unavailable != null) note(unavailable);
+        }
+        button("Отмена", false, this::finish);
+        ui.error(message);
+    }
+
+    final boolean mayUnlock() {
+        return !isFinishing() && !isDestroyed() && FillAccount.current(this) == api && validRequest();
+    }
+
+    private void prompt(String keyId, VaultCipher candidate) {
+        if (Build.VERSION.SDK_INT < 30 || !mayUnlock()) {
+            if (candidate != null) candidate.lock();
+            finish();
+            return;
+        }
+        pending = true;
+        try {
+            BiometricVault.Operation op = new BiometricVault.Operation(this, api, keyId, candidate);
+            VaultPrompt prompt = new VaultPrompt(this, op);
+            dismissPrompt = () -> prompt.dismiss("");
+            prompt.show();
+        } catch (IOException | GeneralSecurityException | RuntimeException error) {
+            if (candidate != null) candidate.lock();
+            BiometricVault.clear(this);
+            promptFinished(keyId, "Биометрия недоступна или изменилась. Введите ключ вручную и настройте её заново.");
+        }
+    }
+
+    final void promptFinished(String keyId, String message) {
+        dismissPrompt = null;
+        pending = false;
+        if (mayUnlock()) keyScreen(keyId, message);
+        else finish();
+    }
+
+    final void openVault(VaultCipher candidate, long epoch) {
+        dismissPrompt = null;
+        pending = false;
+        if (!mayUnlock()) { candidate.lock(); finish(); return; }
+        if (api.unlockVault(candidate, epoch)) list();
+        else finish();
+    }
+
     final void vaultError(ApiClient.ApiException error) {
-        if ("STEP_UP_REQUIRED".equals(error.code)) unlock("");
+        if ("STEP_UP_REQUIRED".equals(error.code)) {
+            api.lockVault();
+            unlock("");
+        }
+        else if ("VAULT_LOCKED".equals(error.code)) list();
         else if (error.status == 401) begin();
         else {
             screen("Автозаполнение");
@@ -162,5 +268,14 @@ abstract class AutofillVaultActivity extends Activity {
         if (!validRequest() || (usingVault && FillAccount.current(this) != api)) finish();
     }
 
-    @Override protected void onDestroy() { queue.shutdownNow(); super.onDestroy(); }
+    @Override protected void onStop() {
+        if (dismissPrompt != null) dismissPrompt.run();
+        super.onStop();
+    }
+
+    @Override protected void onDestroy() {
+        if (dismissPrompt != null) dismissPrompt.run();
+        queue.shutdownNow();
+        super.onDestroy();
+    }
 }

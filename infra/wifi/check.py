@@ -10,43 +10,51 @@ import ssl
 import sys
 import time
 from urllib.request import build_opener, HTTPCookieProcessor, ProxyHandler, Request
+from uuid import uuid4
 
 from start import ROOT, STATE, host_port
 
 sys.path.insert(0, str(ROOT / "android" / "tests"))
+sys.path.insert(0, str(ROOT / "web" / "tests"))
 from local_mail import ORIGIN, new_account, post_json, shop_form
+from vault_fixture import encrypt_box, new_vault, passwords
 
 
-def check_registration(request, headers, target, card=None):
+def check_registration(request, headers, target, key, card=None):
     base = "/api/v1/mobile/autofill/"
     plan, _ = request("POST", base + "registration-status", 200, headers=headers, data=target)
     password = secrets.token_urlsafe(24)
-    body = target | {"password": password}
+    ident = card["id"] if card else str(uuid4())
+    packet = encrypt_box(key, ident, 1, password)
+    body = target | {"box": packet}
+    assert plan["key_id"] == packet["key_id"] and plan["version"] == 0
     if card:
-        assert plan == {"state": "empty", "id": card["id"], "address": card["email_alias"]["address"]}
+        assert plan["state"] == "empty" and plan["id"] == ident and plan["address"] == card["email_alias"]["address"]
         body["expected_id"] = card["id"]
     else:
-        assert plan == {"state": "new"}
+        assert plan["state"] == "new"
     rejected, _ = request("POST", base + "registration", 422, headers=headers, data=body | {"max_address_length": 2})
     assert rejected["error"]["code"] == "ADDRESS_LENGTH_UNSUPPORTED"
     assert request("POST", base + "registration-status", 200, headers=headers, data=target)[0] == plan
     saved, _ = request("POST", base + "registration", 200, headers=headers, data=body)
-    ident = saved["id"]
+    assert ident == saved["id"]
     address = saved["address"]
     assert saved["status"] == ("saved" if card else "created") and "@" in address
     if card:
         assert ident == card["id"] and address == plan["address"]
     assert request("POST", base + "registration-status", 200, headers=headers, data=target)[0] == {
-        "state": "saved", "id": ident, "address": address}
+        "state": "saved", "id": ident, "address": address, "key_id": packet["key_id"], "version": 1, "box": packet}
     assert request("POST", base + "registration", 200, headers=headers, data=body)[0] == {
         "status": "unchanged", "id": ident, "address": address}
-    request("POST", base + "registration", 409, headers=headers, data=body | {"password": secrets.token_urlsafe(24)})
+    other = encrypt_box(key, ident, 1, secrets.token_urlsafe(24))
+    request("POST", base + "registration", 409, headers=headers, data=body | {"box": other})
     selected = target | {"identity_id": ident}
     pair, _ = request("POST", base + "fill", 200, headers=headers, data=selected)
-    assert pair["login"] == address and pair["password"] == password
+    assert pair["login"] == address and "password" not in pair
+    assert passwords(key, ident, pair | {"version": 1}) == [password]
 
 
-def check_password_save(request, authorized, session, web, native, existing_id):
+def check_password_save(request, authorized, session, web, native, existing_id, key):
     base = "/api/v1/mobile/autofill/"
     existing = web | {"login": "wifi-shopper"}
     request("POST", base + "save-options", 403, headers=session, data=existing)
@@ -54,26 +62,31 @@ def check_password_save(request, authorized, session, web, native, existing_id):
     candidate, = options["items"]
     assert candidate["id"] == existing_id and not options["can_create"] and "password" not in candidate
     assert "@" in candidate["address"]
+    next_version = candidate["version"] + 1
+    password = secrets.token_urlsafe(24)
     change = existing | {"identity_id": existing_id, "version": candidate["version"],
-                         "action": "update", "password": secrets.token_urlsafe(24)}
+                         "action": "update", "box": encrypt_box(key, existing_id, next_version, password)}
     for expected in ["updated", "unchanged"]:
         assert request("POST", base + "save", 200, headers=authorized, data=change)[0] == {
             "id": existing_id, "status": expected}
-    request("POST", base + "save", 409, headers=authorized, data=change | {"password": secrets.token_urlsafe(24)})
+    stale = encrypt_box(key, existing_id, next_version, secrets.token_urlsafe(24))
+    request("POST", base + "save", 409, headers=authorized, data=change | {"box": stale})
     filled, _ = request("POST", base + "fill", 200, headers=authorized, data=web | {"identity_id": existing_id})
-    assert filled["password"] == change["password"]
+    assert "password" not in filled and passwords(key, existing_id, filled | {"version": next_version}) == [password]
 
     login = native | {"login": "wifi-app-user"}
     assert request("POST", base + "save-options", 200, headers=authorized, data=login)[0] == {
-        "items": [], "can_create": True}
-    new = login | {"action": "create", "app_label": "Wi-Fi Shop", "password": secrets.token_urlsafe(24)}
+        "items": [], "can_create": True, "key_id": change["box"]["key_id"]}
+    new_secret = secrets.token_urlsafe(24)
+    new = login | {"action": "create", "app_label": "Wi-Fi Shop", "box": encrypt_box(key, str(uuid4()), 1, new_secret)}
     saved, _ = request("POST", base + "save", 200, headers=authorized, data=new)
     assert saved["status"] == "created"
     assert request("POST", base + "save", 200, headers=authorized, data=new)[0] == {
         "id": saved["id"], "status": "unchanged"}
     selected = native | {"identity_id": saved["id"]}
     filled, _ = request("POST", base + "fill", 200, headers=authorized, data=selected)
-    assert filled["login"] == new["login"] and filled["password"] == new["password"]
+    assert filled["login"] == new["login"] and "password" not in filled
+    assert passwords(key, saved["id"], filled | {"version": 1}) == [new_secret]
     request("POST", base + "fill", 404, headers=authorized, data=selected | {"cert_sha256": "b2" * 32})
     request("POST", base + "fill", 404, headers=authorized, data=web | {"identity_id": saved["id"]})
 
@@ -130,13 +143,16 @@ def check(ip, port):
     request("POST", autofill + "list", 403, headers=session, data=web)
     request("POST", autofill + "registration-status", 403, headers=session, data=web)
     request("POST", "/api/v1/auth/step-up", 200, headers=authorized, data={"password": password})
-    check_registration(request, authorized, web, created)
-    # Verify a subsequent cabinet edit also reaches Android's ordinary login picker.
     cabinet = build_opener(ProxyHandler({}), HTTPCookieProcessor(CookieJar()))
     csrf = post_json(cabinet, "auth/login", {"email": email, "password": password})["csrf_token"]
     post_json(cabinet, "auth/step-up", {"password": password}, csrf)
+    key, key_id = new_vault()
+    post_json(cabinet, "vault/key", {"key_id": key_id, "items": []}, csrf)
+    request("POST", "/api/v1/vault/key/legacy", 404, headers=authorized, data={})
+    check_registration(request, authorized, web, key, created)
+    # Verify a subsequent cabinet edit also reaches Android's ordinary login picker.
     secret = secrets.token_urlsafe(24)
-    draft = json.dumps({"version": 1, "username": "wifi-shopper", "password": secret}).encode()
+    draft = json.dumps({"version": 1, "username": "wifi-shopper", "box": encrypt_box(key, created["id"], 2, secret)}).encode()
     edit = Request(ORIGIN + card_path + "/vault", data=draft, method="PATCH",
                    headers={"Content-Type": "application/json", "Origin": ORIGIN, "X-CSRF-Token": csrf})
     with cabinet.open(edit, timeout=8) as response:
@@ -146,14 +162,15 @@ def check(ip, port):
     for path in ["/vault", "/vault/reveal"]:
         request("POST", card_path + path, 404, headers=authorized, data={})
     selected = {"identity_id": created["id"]}
-    assert request("POST", autofill + "fill", 200, headers=authorized, data=web | selected)[0]["password"] == secret
+    filled = request("POST", autofill + "fill", 200, headers=authorized, data=web | selected)[0]
+    assert "password" not in filled and passwords(key, created["id"], filled | {"version": 2}) == [secret]
     request("POST", autofill + "fill", 404, headers=authorized, data=native | selected)
     request("POST", autofill + "bind", 200, headers=authorized, data=native | selected)
     assert request("POST", autofill + "fill", 200, headers=authorized, data=native | selected)[0]["login"] == "wifi-shopper"
     request("POST", autofill + "unbind", 200, headers=authorized, data=native | selected)
     request("POST", autofill + "fill", 404, headers=authorized, data=native | selected)
-    check_password_save(request, authorized, session, web, native, created["id"])
-    check_registration(request, authorized, native | {"package_name": "test.ukrytie.registration"})
+    check_password_save(request, authorized, session, web, native, created["id"], key)
+    check_registration(request, authorized, native | {"package_name": "test.ukrytie.registration"}, key)
     assert request("GET", "/api/v1/identities", 200, headers=session)[0]["quota"]["used"] == 3
     feed = "/api/v1/mobile/notifications"
     request("POST", feed + "/subscribe", 403, headers=session, data={})

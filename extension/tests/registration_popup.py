@@ -24,7 +24,8 @@ Object.defineProperty(chrome, 'runtime', {value:{async sendMessage(m) {
   if(!m.action.startsWith('registration-') || m.documentKey !== 'page' || m.origin !== origin || m.tabId !== 12)
     throw Error('Unexpected popup request');
   if(m.action === 'registration-unlock'){
-    if(m.password !== 'account-test' || m.code !== '123456') throw Error('Unexpected proof');
+    if(m.password !== 'account-test' || m.code !== '123456' || m.vaultKey !== 'x'.repeat(43))
+      throw Error('Unexpected proof');
     f.state='new';
   }
   if(m.action === 'registration-state' || m.action === 'registration-unlock')
@@ -57,10 +58,12 @@ def run():
         browser = pw.chromium.launch(executable_path=os.getenv("PLAYWRIGHT_CHROMIUM_EXECUTABLE") or None)
         p = scenario(browser, {"state": "locked", "maxLength": 20, "mailCodeAvailable": True})
         p.locator("#registration-unlock-password").fill("account-test")
+        p.locator("#registration-vault-key").fill("x" * 43)
         p.locator("#registration-unlock-code").fill("123456")
         p.locator("#registration-unlock-code").press("Enter")
         field = p.locator("#registration-password")
         expect(field).to_be_visible()
+        expect(p.locator("#registration-vault-key")).to_have_value("")
         expect(field).to_have_attribute("type", "password")
         assert len(field.input_value()) == 20
         p.locator("#registration-length").fill("16")

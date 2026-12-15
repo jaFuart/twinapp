@@ -1,3 +1,5 @@
+import { VaultAccess, lockVault } from "./vault-access";
+import { updatePassword, type VaultKey } from "../../extension/vault-crypto.js";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { FileUp } from "lucide-react";
 import { api, ApiError } from "./data";
@@ -89,6 +91,7 @@ export function ChromeImport({ onImported, onClose }: Props) {
   const [remaining, setRemaining] = useState<number | null>(null);
   const [selected, setSelected] = useState(new Set<number>());
   const [page, setPage] = useState(0);
+  const [encrypting, setEncrypting] = useState(false);
   const [busy, setBusy] = useState(false);
   const [auth, setAuth] = useState<Action | null>(null);
   const [error, setError] = useState("");
@@ -152,17 +155,27 @@ export function ChromeImport({ onImported, onClose }: Props) {
     setPhase("review");
   }
 
-  async function commit(ticket: number) {
+  async function commit(ticket: number, key: VaultKey) {
     const pending = Array.from(selected).filter(
       (row) => !committed.current.has(row),
     );
     let slots = remaining;
-    for (let i = 0; i < pending.length; i += 100) {
-      const rows = pending.slice(i, i + 100).map((row) => {
-        const { name, origin, username, password } =
-          originals.current.get(row)!;
-        return { row, name, origin, username, password };
-      });
+    for (let i = 0; i < pending.length; i += 50) {
+      const rows = await Promise.all(
+        pending.slice(i, i + 50).map(async (row) => {
+          const { name, origin, username, password } =
+            originals.current.get(row)!;
+          const box = await updatePassword(
+            key,
+            crypto.randomUUID(),
+            0,
+            null,
+            password,
+          );
+          return { row, name, origin, username, box };
+        }),
+      );
+      if (ticket !== epoch.current) return;
       const result = await api<Batch>("/imports/chrome/commit", "POST", {
         rows,
       });
@@ -209,6 +222,7 @@ export function ChromeImport({ onImported, onClose }: Props) {
     action: Action,
     ticket: number,
     proof?: { password: string; code: string | null },
+    key?: VaultKey,
   ) {
     if (running.current || epoch.current !== ticket) return;
     running.current = true;
@@ -223,11 +237,12 @@ export function ChromeImport({ onImported, onClose }: Props) {
         confirmingAccount = false;
       }
       if (action === "preview") await preview(ticket);
-      else await commit(ticket);
+      else if (key) await commit(ticket, key);
     } catch (reason) {
       if (epoch.current !== ticket) return;
       if (reason instanceof ApiError && reason.code === "STEP_UP_REQUIRED") {
-        setAuth(action);
+        if (action === "commit") lockVault();
+        else setAuth(action);
       } else {
         const message = (reason as Error).message;
         setError(
@@ -263,6 +278,7 @@ export function ChromeImport({ onImported, onClose }: Props) {
     setFactor("");
     setBusy(true);
     setPhase("inspect");
+    setEncrypting(false);
     try {
       if (file.size > 8 * 1024 * 1024)
         throw new Error("Размер файла превышает 8 МиБ.");
@@ -407,7 +423,7 @@ export function ChromeImport({ onImported, onClose }: Props) {
             Повторить проверку
           </button>
         ))}
-      {showList && (
+      {showList && !(review && encrypting) && (
         <>
           <div>
             <h3>{review ? "Предпросмотр импорта" : "Результат импорта"}</h3>
@@ -531,13 +547,29 @@ export function ChromeImport({ onImported, onClose }: Props) {
           {error}
         </p>
       )}
+      {review && encrypting && (
+        <VaultAccess>
+          {(key) => (
+            <button
+              type="button"
+              className="btn primary"
+              disabled={busy || !selected.size}
+              onClick={() => run("commit", epoch.current, undefined, key)}
+            >
+              {busy
+                ? "Сохраняем…"
+                : "Зашифровать и импортировать (" + selected.size + ")"}
+            </button>
+          )}
+        </VaultAccess>
+      )}
       <div className="chrome-import-footer">
-        {review && !auth && (
+        {review && !auth && !encrypting && (
           <button
             type="button"
             className="btn primary"
             disabled={busy || !selected.size}
-            onClick={() => run("commit", epoch.current)}
+            onClick={() => setEncrypting(true)}
           >
             {busy ? "Сохраняем…" : "Импортировать (" + selected.size + ")"}
           </button>

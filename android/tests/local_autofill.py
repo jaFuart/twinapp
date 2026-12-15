@@ -10,10 +10,16 @@ from http.cookiejar import CookieJar
 import json
 import re
 import secrets
+import sys
+import time
+from pathlib import Path
 from urllib.parse import quote, urlsplit
 from urllib.request import build_opener, HTTPCookieProcessor, ProxyHandler, Request
 
 from local_mail import APP, ORIGIN, Phone, new_account, post_json, wifi_target
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "web" / "tests"))
+from vault_fixture import encrypt_box, new_vault
 
 
 FIXTURE = "ru.ukrytie.training."
@@ -21,11 +27,26 @@ SERVICE = APP + "/.UkrytieAutofillService"
 PICK = "Выбрать карточку Укрытия"
 
 
+def start_vault(http, email, password):
+    csrf = post_json(http, "auth/login", {"email": email, "password": password})["csrf_token"]
+    post_json(http, "auth/step-up", {"password": password}, csrf)
+    key, key_id = new_vault()
+    post_json(http, "vault/key", {"key_id": key_id, "items": []}, csrf)
+    return key, csrf
+
+
+def enter_key(phone, key):
+    phone.find(lambda n: n["text"] == "Ключ хранилища", "client-only vault key")
+    phone.input_fields([key])
+    if "mInputShown=true" in phone.run("shell", "dumpsys", "input_method"):
+        phone.run("shell", "input", "keyevent", "KEYCODE_BACK")
+    click(phone, "Открыть хранилище")
+
+
 def prepare(origin):
     http = build_opener(ProxyHandler({}), HTTPCookieProcessor(CookieJar()))
     email, password = new_account(http)
-    csrf = post_json(http, "auth/login", {"email": email, "password": password})["csrf_token"]
-    post_json(http, "auth/step-up", {"password": password}, csrf)
+    key, csrf = start_vault(http, email, password)
     tag = secrets.token_hex(4)
     items = []
     for i in range(2):
@@ -33,15 +54,16 @@ def prepare(origin):
         login = "login" + tag + str(i) + "@example.test"
         secret = "Fixture" + secrets.token_hex(14)
         card = post_json(http, "identities", {"label": label, "site_host": urlsplit(origin).hostname}, csrf)
+        packet = encrypt_box(key, card["id"], 1, secret)
         req = Request(ORIGIN + "/api/v1/identities/" + card["id"] + "/vault", method="PATCH",
-                      data=json.dumps({"version": 0, "username": login, "password": secret}).encode(),
+                      data=json.dumps({"version": 0, "username": login, "box": packet}).encode(),
                       headers={"Origin": ORIGIN, "Content-Type": "application/json", "X-CSRF-Token": csrf})
         with http.open(req, timeout=7) as reply:
             assert json.load(reply)["password_count"] == 1
         signature = hashlib.sha256((login + "\n" + secret).encode()).hexdigest()
         items.append({"label": label, "login": login, "signature": signature})
     post_json(http, "auth/logout", {}, csrf)
-    return email, password, items
+    return email, password, items, key
 
 
 def labeled(node, text):
@@ -93,11 +115,89 @@ def choose(phone, item):
     phone.find(lambda n: n["text"] == "Login verified", "both form fields matched the selected credential")
 
 
-def run(adb, serial, wifi, origin, other, browser):
+def verify_biometrics(phone, item, email, password, key, finger):
+    def system_prompt():
+        phone.find(lambda n: n["package"] == "com.android.systemui" and labeled(n, "Отмена"),
+                   "system BiometricPrompt for this operation")
+
+    def touch():
+        system_prompt()
+        phone.run("emu", "finger", "touch", str(finger))
+        time.sleep(0.5)
+        phone.run("emu", "finger", "remove")
+
+    def settings():
+        phone.run("shell", "am", "start", "-W", "-n", APP + "/.MainActivity")
+        click(phone, "Хранилище паролей")
+
+    def new_request():
+        start_native(phone, "shop", item["signature"])
+        picker(phone)
+        phone.find(lambda n: n["text"] == "Ключ хранилища", "locked vault")
+
+    def check_copy(present):
+        raw = phone.run("shell", "run-as", APP, "cat", "shared_prefs/vault_biometric.xml")
+        assert key not in raw and password not in raw
+        assert ('name="wrapped"' in raw) == present
+        assert ('name="nonce"' in raw) == present
+
+    for cancel in (True, False):
+        click(phone, "Включить биометрию")
+        enter_key(phone, key)
+        if cancel:
+            system_prompt()
+            phone.run("shell", "input", "keyevent", "KEYCODE_BACK")
+            phone.find(lambda n: n["text"] == "Включить биометрию" and n["checked"] == "false",
+                       "cancelled setup returned to optional enrollment")
+            check_copy(False)
+            print("PASS cancelled enrollment kept the vault locked, no encrypted copy", flush=True)
+        else:
+            touch()
+            choose(phone, item)
+            check_copy(True)
+            print("PASS enrolled test fingerprint, encrypted device copy, verified login", flush=True)
+
+    phone.run("shell", "am", "force-stop", APP)
+    phone.run("shell", "am", "start", "-W", "-n", APP + "/.MainActivity")
+    phone.find(lambda n: n["text"] == "Вход в Укрытие", "account login still required on restart")
+    phone.input_fields([email, password])
+    click(phone, "Войти")
+    phone.find(lambda n: n["text"] == "Хранилище паролей", "signed in")
+    new_request()
+    click(phone, "Открыть по биометрии")
+    system_prompt()
+    phone.run("shell", "input", "keyevent", "KEYCODE_BACK")
+    click(phone, "Открыть по биометрии")
+    check_copy(True)
+    touch()
+    choose(phone, item)
+    print("PASS restart, account login, biometric cancellation, retry and verified login", flush=True)
+
+    settings()
+    click(phone, "Заблокировать")
+    new_request()
+    click(phone, "Открыть по биометрии")
+    touch()
+    choose(phone, item)
+    print("PASS explicit lock requires a new biometric operation", flush=True)
+
+    settings()
+    click(phone, "Отключить биометрию")
+    click(phone, "Отключить")
+    check_copy(False)
+    new_request()
+    assert not any(labeled(n.attrib, "Открыть по биометрии") for n in phone.nodes())
+    enter_key(phone, key)
+    choose(phone, item)
+    check_copy(False)
+    print("PASS disabling biometrics removes the copy and manual recovery works", flush=True)
+
+
+def run(adb, serial, wifi, origin, other, browser, target="both", finger=None):
     phone = Phone(adb, serial)
     assert not phone.run("reverse", "--list").strip(), "Remove all reverse tunnels before the Wi-Fi test"
     assert "wlan0" in phone.run("shell", "ip", "route", "get", urlsplit(wifi).hostname)
-    email, password, cards = prepare(origin)
+    email, password, cards, key = prepare(origin)
     previous = phone.run("shell", "settings", "get", "secure", "autofill_service").strip()
     try:
         phone.run("shell", "settings", "delete", "secure", "autofill_service")
@@ -131,7 +231,14 @@ def run(adb, serial, wifi, origin, other, browser):
 
         start_native(phone, "shop", cards[0]["signature"])
         picker(phone)
-        choose(phone, cards[0])
+        enter_key(phone, new_vault()[0])
+        phone.find(lambda n: "Ключ не подходит" in n["text"], "incorrect vault key rejected")
+        print("PASS incorrect vault key rejected before filling", flush=True)
+        if finger is None:
+            enter_key(phone, key)
+            choose(phone, cards[0])
+        else:
+            verify_biometrics(phone, cards[0], email, password, key, finger)
         print("PASS native Android system suggestion, bound card, both credentials accepted", flush=True)
 
         start_native(phone, "unrelated", cards[0]["signature"])
@@ -140,6 +247,8 @@ def run(adb, serial, wifi, origin, other, browser):
         assert not any(cards[0]["login"] in n.get("text", "") for n in phone.nodes())
         click(phone, "Закрыть")
         print("PASS unbound Android app cannot receive the bound card", flush=True)
+        if target == "native":
+            return
 
         web_form(phone, browser, origin, cards[1]["signature"])
         phone.find(lambda n: labeled(n, cards[0]["label"] + "\n" + cards[0]["login"]), "other matching account")
@@ -175,7 +284,9 @@ if __name__ == "__main__":
     cli.add_argument("--origin", required=True, type=https_origin)
     cli.add_argument("--other-origin", required=True, type=https_origin)
     cli.add_argument("--browser", choices=["org.mozilla.firefox", "com.android.chrome"], default="org.mozilla.firefox")
+    cli.add_argument("--target", choices=("both", "native"), default="both")
+    cli.add_argument("--fingerprint-id", type=int, help="Run biometric tests with a pre-enrolled emulator fingerprint")
     args = cli.parse_args()
     if args.origin == args.other_origin:
         cli.error("--other-origin must differ from --origin")
-    run(args.adb, args.serial, args.wifi, args.origin, args.other_origin, args.browser)
+    run(args.adb, args.serial, args.wifi, args.origin, args.other_origin, args.browser, args.target, args.fingerprint_id)

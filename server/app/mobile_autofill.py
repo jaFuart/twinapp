@@ -112,7 +112,7 @@ def new_app_label(target):
 
 @router.post("/list")
 def candidates(body: Site | NativeTarget, owner: User = Depends(autofill_owner), db: Session = Depends(get_db)):
-    return list_credentials(db, matching_contacts(owner, body))
+    return list_credentials(db, owner, matching_contacts(owner, body))
 
 
 @router.post("/fill")

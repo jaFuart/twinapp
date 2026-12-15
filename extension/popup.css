@@ -53,6 +53,10 @@ p { margin: 0 0 5px; color: #59506b; }
 #login-auth label:not(:first-child) { margin-top: 7px; }
 #code { display: block; font-size: 18px; letter-spacing: 1px; color: #453159; }
 label { display: block; }
+.vault-help { font-size: 12px; margin: 4px 0 0; }
+.vault-prompt { margin-top: 10px; padding-top: 8px; border-top: 1px solid #e1dbe8; }
+.vault-prompt select { font-size: 13px; }
+#vault-notice { padding: 7px 10px; margin-bottom: 8px; font-size: 13px; border-radius: 8px; background: #e9f6f0; color: #1d624a; }
 input, select, button { font: inherit; }
 input, select { width: 100%; margin-top: 4px; padding: 7px; color: #30243c; background: white; border: 1px solid #cec2d9; border-radius: 6px; }
 button { width: 100%; cursor: pointer; margin-top: 7px; padding: 7px 10px; border: 1px solid #d6cde2; border-radius: 7px; background: #fff; color: #4a385b; font-weight: 600; }

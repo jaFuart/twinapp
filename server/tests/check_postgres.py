@@ -1,4 +1,5 @@
 """Run inside the disposable ukrytie-platform-qa Compose project."""
+import json
 import os
 import secrets
 from concurrent.futures import ThreadPoolExecutor
@@ -9,6 +10,7 @@ from threading import Barrier
 from fastapi import HTTPException
 from sqlalchemy import func, select, text
 
+from app.billing import lock_account
 from app.core import PRODUCTION, digest, now, seal, uid
 from app.db import SessionLocal, engine
 from app.extension import CLIENT_ID, active_owner, extension_session, site_alias
@@ -19,7 +21,40 @@ from app.password_import import ImportBatch, PreviewBatch, commit_import, previe
 from app.registration_code import CodeRequest, lookup, start
 from app.schema_version import HEAD
 from app.routes import CreateIdentity, create_identity
-from app.vault import IdentityVault
+from app.vault import IdentityVault, SetupKey, setup_key, vault_contents
+from vault_client import KEY_ID, box, decrypt, encrypt
+
+
+def check_password_migration():
+    owner_id, ident = uid(), uid()
+    email = f"migration-{owner_id}@local.test"
+    entries = [{"value": "legacy-test", "set_at": now()}]
+    with SessionLocal.begin() as db:
+        db.add(User(id=owner_id, email=seal(email, f"user:{owner_id}:email"), email_digest=digest(email),
+                    password_hash="disabled-qa-account", verified_at=now()))
+        db.flush()
+        db.add(Identity(id=ident, user_id=owner_id, label="Migration", state="disabled"))
+        db.flush()
+        legacy = json.dumps({"username": "test", "passwords": entries, "totp": None})
+        db.add(IdentityVault(identity_id=ident, version=3, contents=seal(legacy, f"identity-vault:v1:{owner_id}:{ident}")))
+
+    gate = Barrier(2)
+
+    def migrate():
+        body = SetupKey(key_id=KEY_ID, items=[{"id": ident, "version": 3, "box": encrypt(ident, 4, entries)}])
+        with SessionLocal() as db:
+            gate.wait(timeout=10)
+            return setup_key(body, lock_account(db, owner_id), db)
+
+    with ThreadPoolExecutor(2) as pool:
+        requests = [pool.submit(migrate) for _ in range(2)]
+        assert all(request.result(timeout=15) == {"key_id": KEY_ID} for request in requests)
+    with SessionLocal() as db:
+        row = db.get(IdentityVault, ident)
+        data, _ = vault_contents(row, owner_id, ident)
+        assert row.version == 4 and db.get(User, owner_id).vault_key_id == KEY_ID
+        assert "passwords" not in data and decrypt(data["box"]) == entries
+    print("OK: concurrent migration retries committed the client-encrypted history once.")
 
 
 def check_extension_save():
@@ -29,7 +64,7 @@ def check_extension_save():
     with SessionLocal.begin() as db:
         email = f"save-{owner_id}@local.test"
         owner = User(id=owner_id, email=seal(email, f"user:{owner_id}:email"), email_digest=digest(email),
-                     password_hash="disabled-qa-account", verified_at=now())
+                     password_hash="disabled-qa-account", verified_at=now(), vault_key_id=KEY_ID)
         db.add(owner)
         db.flush()
         installation = ExtensionAccess(user_id=owner.id, expires_at=now() + 1800, client_id=CLIENT_ID,
@@ -40,12 +75,12 @@ def check_extension_save():
         grant = f"{expires}.{signature(owner, installation, origin, expires)}"
         signup_grant = f"{expires}.{signature(owner, installation, signup_origin, expires)}"
 
-    def race(operation, schema, passwords, **fields):
+    def race(operation, schema, envelopes, **fields):
         gate = Barrier(2)
 
-        def attempt(password):
+        def attempt(envelope):
             with SessionLocal() as db:
-                body = schema(password=password, **fields)
+                body = schema(box=envelope, **fields)
                 gate.wait(timeout=10)
                 try:
                     return operation(body, extension_session(db, "Bearer " + token), db)
@@ -53,13 +88,15 @@ def check_extension_save():
                     return {"status": error.detail["code"]}
 
         with ThreadPoolExecutor(2) as pool:
-            return list(pool.map(attempt, passwords))
+            return list(pool.map(attempt, envelopes))
 
     login = {"origin": origin, "grant": grant, "login": "same-login"}
-    created = race(save_credential, SaveCredential, ["first", "first"], action="create", **login)
+    first = box(uid(), 1, "first")
+    created = race(save_credential, SaveCredential, [first, first], action="create", **login)
     assert sorted(result["status"] for result in created) == ["created", "unchanged"]
-    assert created[0]["id"] == created[1]["id"]
-    changed = race(save_credential, SaveCredential, ["second", "third"], action="update",
+    assert created[0]["id"] == created[1]["id"] == first["id"]
+    updates = [box(first["id"], 2, value, decrypt(first)) for value in ("second", "third")]
+    changed = race(save_credential, SaveCredential, updates, action="update",
                    identity_id=created[0]["id"], version=1, **login)
     assert sorted(result["status"] for result in changed) == ["VERSION_CONFLICT", "updated"]
     with SessionLocal() as db:
@@ -67,11 +104,11 @@ def check_extension_save():
     print("OK: parallel extension saves created one card and accepted only one competing password update.")
 
     signup = {"origin": signup_origin, "grant": signup_grant}
-    secrets_for_race = ["test-candidate-first", "test-candidate-second"]
-    attempts = race(register_credential, RegisterCredential, secrets_for_race, **signup)
+    candidates = [box(uid(), 1, value) for value in ("test-candidate-first", "test-candidate-second")]
+    attempts = race(register_credential, RegisterCredential, candidates, **signup)
     assert sorted(result["status"] for result in attempts) == ["REGISTRATION_CHANGED", "created"]
     winner = next(i for i, result in enumerate(attempts) if result["status"] == "created")
-    duplicate = race(register_credential, RegisterCredential, [secrets_for_race[winner]] * 2, **signup)
+    duplicate = race(register_credential, RegisterCredential, [candidates[winner]] * 2, **signup)
     assert all(r == {**attempts[winner], "status": "unchanged"} for r in duplicate)
     with SessionLocal() as db:
         card = db.get(Identity, attempts[winner]["id"])
@@ -114,7 +151,7 @@ def check_password_import():
     email = f"import-{owner_id}@local.test"
     with SessionLocal.begin() as db:
         db.add(User(id=owner_id, email=seal(email, f"user:{owner_id}:email"), email_digest=digest(email),
-                    password_hash="disabled-qa-account", verified_at=now()))
+                    password_hash="disabled-qa-account", verified_at=now(), vault_key_id=KEY_ID))
 
     rows = [{"row": index, "origin": "https://shop.example", "username": login}
             for index, login in enumerate(("first", "second", "third", "later"), 2)]
@@ -124,7 +161,7 @@ def check_password_import():
         create_identity(CreateIdentity(label="Allocated after preview"), db.get(User, owner_id), db, None)
 
     def commit_rows(batch, gate=None):
-        body = ImportBatch(rows=[dict(row, password="synthetic-site-secret") for row in batch])
+        body = ImportBatch(rows=[dict(row, box=box(uid(), 1, "synthetic-site-secret")) for row in batch])
         with SessionLocal() as db:
             owner = db.get(User, owner_id)
             if gate:
@@ -206,6 +243,7 @@ def main():
         total = db.scalar(select(func.count()).select_from(Identity).where(Identity.user_id == extension_owner))
         assert issued == total == 1
     print("OK: four concurrent extension creations for one origin returned one address and consumed one slot.")
+    check_password_migration()
     check_password_import()
     check_extension_save()
 

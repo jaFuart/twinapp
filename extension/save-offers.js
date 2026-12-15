@@ -1,9 +1,13 @@
 import { loginDocument } from "./login-form-port.js";
+import { checkVault, currentGrant, lockSite, unlockSite } from "./vault-access.js";
+import { updatePassword } from "./vault-crypto.js";
 
 const prefix = "save-offer:";
 const lifetime = 5 * 60 * 1000;
 const store = chrome.storage.session;
 const queues = new Map();
+// User-approved drafts are transient. After a worker restart, offer manual entry again.
+const drafts = new Map();
 const stale = () => Object.assign(new Error("Предложение истекло или страница изменилась. Выполните вход ещё раз."),
   { code: "SAVE_OFFER_EXPIRED" });
 const validText = (value, limit) => typeof value === "string" && value.length > 0 &&
@@ -19,6 +23,7 @@ function serial(tabId, task) {
 
 async function erase(tabId) {
   const key = prefix + tabId;
+  drafts.delete(tabId);
   const previous = (await store.get(key))[key];
   await store.remove(key);
   await chrome.alarms.clear(prefix + tabId);
@@ -84,9 +89,10 @@ export function saveContent(message, sender, origin, account) {
       const captured = validText(message.login, 254) && validText(message.password, 1024);
       const expiresAt = Date.now() + lifetime;
       const entry = { account: account.id, origin, source: sender.documentId, offerId: crypto.randomUUID(), expiresAt };
-      if (captured) Object.assign(entry, { login: message.login, password: message.password });
+      drafts.delete(tabId);
       await write(tabId, entry);
       await chrome.alarms.create(prefix + tabId, { when: expiresAt });
+      if (captured) drafts.set(tabId, { offerId: entry.offerId, login: message.login, password: message.password });
       await chrome.action.setBadgeText({ tabId, text: "" }).catch(() => {});
       return { accepted: true };
     }
@@ -134,20 +140,19 @@ export async function saveTarget(tabId, editorId, account, tab) {
   return row;
 }
 
-export async function runSaveAction(message, tabId, getTarget, { request, account, clearAccount, setGrant }) {
+export async function runSaveAction(message, tabId, getTarget, { request, account, clearAccount, credentialWrite }) {
   const row = await getTarget();
   if (!row) {
     if (message.action === "popup-save-state") return { offer: false };
     throw stale();
   }
   const key = "login:" + account.id + ":" + row.origin;
-  const getGrant = async () => {
-    const value = (await store.get(key))[key];
-    return value?.expires_at * 1000 > Date.now() ? value.grant : null;
-  };
+  const access = currentGrant(key);
+  const draft = drafts.get(tabId);
+  const captured = draft?.offerId === row.offerId;
   if (message.action === "popup-save-state") return {
-    offer: true, offerId: row.offerId, origin: row.origin, captured: typeof row.password === "string",
-    login: row.login || "", locked: !await getGrant(), expiresAt: row.expiresAt
+    offer: true, offerId: row.offerId, origin: row.origin, captured,
+    login: captured ? draft.login : "", locked: !access, expiresAt: row.expiresAt
   };
   if (row.offerId !== message.offerId || message.tabId !== tabId || message.origin !== row.origin ||
       message.documentKey !== row.documentKey) throw stale();
@@ -158,35 +163,57 @@ export async function runSaveAction(message, tabId, getTarget, { request, accoun
     if ((await read(tabId))?.offerId === row.offerId) await erase(tabId);
   });
   if (message.action === "popup-save-dismiss") { await discard(); return {}; }
+  if (captured !== message.captured) throw stale();
   try {
     if (message.action === "popup-save-unlock") {
-      const unlocked = await request("/credentials/unlock", { origin: row.origin, password: message.password, code: message.code || null }, account.token);
-      await ensureCurrent();
-      await setGrant(key, unlocked);
+      await credentialWrite(() => unlockSite(key, message, account, request, ensureCurrent));
       return { state: "ready" };
     }
-    const grant = await getGrant();
-    if (!grant) return { state: "locked" };
-    const login = row.login ?? message.login;
+    if (!access) return { state: "locked" };
+    const login = captured ? draft.login : message.login;
     if (!validText(login, 254) || login !== message.login) throw new Error("Проверьте логин для этого сайта.");
-    const body = { origin: row.origin, grant, login };
-    if (message.action === "popup-save-options") {
+    const body = { origin: row.origin, grant: access.grant, login };
+    async function readOptions() {
       const options = await request("/credentials/save-options", body, account.token);
       await ensureCurrent();
-      return { items: options.items, can_create: options.can_create };
+      checkVault(access.vault, options.key_id);
+      return options;
+    }
+    if (message.action === "popup-save-options") {
+      const options = await readOptions();
+      if (currentGrant(key) !== access) return { state: "locked" };
+      const items = options.items.map(({ id, label, version }) => ({ id, label, version }));
+      return { items, can_create: options.can_create };
     }
     if (message.action !== "popup-save-commit") throw stale();
-    const password = row.password ?? message.password;
+    const password = captured ? draft.password : message.password;
     if (!validText(password, 1024)) throw new Error("Введите пароль сайта длиной до 1024 символов.");
     if (!["create", "update"].includes(message.mode)) throw new Error("Выберите действие с карточкой.");
-    Object.assign(body, { password, action: message.mode });
-    if (message.mode === "update") Object.assign(body, { identity_id: message.identity_id, version: message.version });
+    if (message.mode === "update") {
+      const options = await readOptions();
+      const card = options.items.find(item => item.id === message.identity_id);
+      if (!card || card.version !== message.version) {
+        throw Object.assign(new Error("Данные карточки изменились. Выберите её заново."), { code: "VERSION_CONFLICT" });
+      }
+      body.identity_id = card.id;
+      body.version = card.version;
+      body.box = await updatePassword(access.vault, card.id, card.version, card.box, password);
+    } else {
+      body.box = await updatePassword(access.vault, crypto.randomUUID(), 0, null, password);
+    }
+    body.action = message.mode;
     await ensureCurrent();
+    if (currentGrant(key) !== access) return { state: "locked" };
     const result = await request("/credentials/save", body, account.token);
+    if (result.id !== body.box.id) throw new Error("Не удалось подтвердить идентификатор карточки.");
     await discard();
     return { status: result.status, id: result.id };
   } catch (error) {
-    if (error.code === "GRANT_REQUIRED") return { state: "locked" };
+    if (access && ["VAULT_KEY_REQUIRED", "VAULT_KEY_MISMATCH"].includes(error.code)) lockSite(key, access);
+    if (error.code === "GRANT_REQUIRED") {
+      lockSite(key, access);
+      return { state: "locked" };
+    }
     if (error.status === 401) { await clearAccount(account.id); return { state: "unlinked" }; }
     throw error;
   }

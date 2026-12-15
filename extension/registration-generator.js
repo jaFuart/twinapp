@@ -20,7 +20,7 @@ function registrationPassword(length, includeSymbols) {
   }
 }
 
-function registrationPanel(request, run, unlinked, openEmail) {
+function registrationPanel(request, run, unlinked, openEmail, vaultPrompt) {
   const field = name => document.getElementById("registration-" + name);
   const panel = field("panel");
   const feedback = field("feedback");
@@ -130,11 +130,8 @@ function registrationPanel(request, run, unlinked, openEmail) {
     event.preventDefault();
     run(field("unlock"), async () => {
       const current = revision;
-      const pending = request("registration-unlock", {
-        password: field("unlock-password").value, code: field("unlock-code").value.trim() || null
-      });
-      field("auth").reset();
-      const result = await pending;
+      feedback.textContent = "Проверяю доступ…";
+      const result = await request("registration-unlock", vaultPrompt.take());
       if (current !== revision) return;
       if (!render(result)) render({ state: "unavailable", reason: "Форма регистрации изменилась." });
       if (!field("generator").hidden) length.focus();

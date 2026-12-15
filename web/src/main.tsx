@@ -1,3 +1,4 @@
+import { lockVault } from "./vault-access";
 import { createRoot } from "react-dom/client";
 import { useEffect, useState, useRef, type ReactNode } from "react";
 import {
@@ -198,6 +199,7 @@ function Dashboard() {
       await loadAccount();
     } catch (e) {
       if (e instanceof ApiError && e.status === 401) {
+        lockVault();
         knownUser.current = false;
         setCsrf("");
         setSpace(localSpace());
@@ -209,6 +211,7 @@ function Dashboard() {
     }
   }
   async function logout() {
+    lockVault();
     await api("/auth/logout", "POST");
     currentFetch.current++;
     knownUser.current = false;

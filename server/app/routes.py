@@ -140,7 +140,7 @@ def create_identity(body: CreateIdentity, user: User = Depends(current_user), db
     return identity_view(row, user)
 
 
-def allocate_identity(db, user, label, site, note="", forwarding_enabled=False):
+def allocate_identity(db, user, label, site, note="", forwarding_enabled=False, *, identity_id=None):
     """Issue an address inside the caller's locked account transaction."""
     budget = quota(db, user)
     if budget["used"] >= budget["limit"]:
@@ -153,12 +153,14 @@ def allocate_identity(db, user, label, site, note="", forwarding_enabled=False):
                 # Reserve the fingerprint forever, including concurrently retired aliases.
                 db.add(Tombstone(digest=digest(address)))
                 db.flush()
-                row = Identity(user_id=user.id, label=label, site_host=site, note=note,
+                row = Identity(id=identity_id, user_id=user.id, label=label, site_host=site, note=note,
                                address=address, forwarding_enabled=forwarding_enabled)
                 db.add(row)
                 db.flush()
             break
         except IntegrityError:
+            if identity_id and db.get(Identity, identity_id) is not None:
+                fail(409, "VERSION_CONFLICT", "Карточка изменилась. Обновите данные")
             if not db.get(Tombstone, digest(address)):
                 raise
     else:
