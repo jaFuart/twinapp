@@ -298,7 +298,7 @@ final class ApiClient {
 
     private JSONObject autofill(String operation, JSONObject body) throws ApiException {
         if (ServerConnection.USB_ORIGIN.equals(server.origin)) {
-            throw new ApiException(0, "WIFI_REQUIRED", "Подключите Укрытие к серверу по Wi-Fi.");
+            throw new ApiException(0, "WIFI_REQUIRED", "Подключите Твин к twinapp.ru или к серверу по Wi-Fi.");
         }
         return request("/mobile/autofill/" + operation, body, requireSession(), null).data;
     }
@@ -344,7 +344,7 @@ final class ApiClient {
             throw new ApiException(404, "NOT_FOUND", "Письмо недоступно для этой карточки.");
         }
         if (!item.has("verification_code")) {
-            throw new ApiException(0, "SERVER_VERSION", "Обновите локальный сервер Укрытия до версии с поддержкой Android.");
+            throw new ApiException(0, "SERVER_VERSION", "Обновите локальный сервер Твина до версии с поддержкой Android.");
         }
         if (!item.isNull("verification_code") && (!(item.opt("verification_code") instanceof String)
                 || !CODE.matcher(item.optString("verification_code")).matches())) throw invalidReply();
@@ -420,7 +420,7 @@ final class ApiClient {
             connection.setReadTimeout(12000);
             connection.setRequestProperty("Accept", "application/json");
             connection.setRequestProperty("Cache-Control", "no-store");
-            connection.setRequestProperty("User-Agent", "Ukrytie-Android/1");
+            connection.setRequestProperty("User-Agent", "Twin-Android/1");
             if (credentials != null) connection.setRequestProperty("Cookie", COOKIE + "=" + credentials.cookie);
             if (body != null) {
                 connection.setRequestMethod("POST");
@@ -452,10 +452,13 @@ final class ApiClient {
         } catch (ApiException error) {
             throw error;
         } catch (SSLException error) {
-            throw new ApiException(0, "CERTIFICATE", "Не удалось подтвердить сертификат сервера. Сверьте строку подключения на компьютере и проверьте дату на телефоне.");
+            throw new ApiException(0, "CERTIFICATE", ServerConnection.PUBLIC_ORIGIN.equals(server.origin)
+                    ? "Не удалось подтвердить сертификат twinapp.ru. Проверьте дату на телефоне."
+                    : "Не удалось подтвердить сертификат сервера. Сверьте строку подключения на компьютере и проверьте дату на телефоне.");
         } catch (IOException error) {
             String hint = ServerConnection.USB_ORIGIN.equals(server.origin)
                     ? "Проверьте кабель и команду adb reverse tcp:8080 tcp:8080."
+                    : ServerConnection.PUBLIC_ORIGIN.equals(server.origin) ? "Проверьте доступ к интернету и попробуйте ещё раз."
                     : "Проверьте, что телефон и компьютер в одной сети, а сервер Wi-Fi на компьютере запущен.";
             throw new ApiException(0, "CONNECTION", "Нет связи с сервером " + server.origin + ". " + hint);
         } catch (JSONException error) {

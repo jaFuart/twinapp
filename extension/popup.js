@@ -92,7 +92,7 @@ function showConnection(result) {
   el("pairing").hidden = connected;
   el("code-line").hidden = result.state !== "pending";
   el("code").textContent = result.code || "";
-  el("connect").textContent = result.state === "pending" ? "Открыть подтверждение" : "Подключить Укрытие";
+  el("connect").textContent = result.state === "pending" ? "Открыть подтверждение" : "Подключить Твин";
   if (!connected) {
     mailCode.clear();
     registration.clear();
@@ -281,7 +281,7 @@ async function refresh() {
   }
   if (result.state !== "linked") return;
   currentOrigin = result.origin;
-  el("site-title").textContent = currentOrigin ? new URL(currentOrigin).host : "Входящие Укрытия";
+  el("site-title").textContent = currentOrigin ? new URL(currentOrigin).host : "Входящие Твина";
   if (currentOrigin && result.documentKey && Number.isInteger(result.tabId)) {
     loginTab = { origin: currentOrigin, tabId: result.tabId, documentKey: result.documentKey };
     try {

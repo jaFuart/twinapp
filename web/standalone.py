@@ -17,6 +17,7 @@ def package(dist, destination):
     css = (dist / css_path.lstrip("/")).read_text(encoding="utf-8")
     css = css.replace("/private-shield.webp", data_url(dist / "private-shield.webp", "image/webp"))
     js = (dist / js_path.lstrip("/")).read_text(encoding="utf-8").replace("</script", "<\\/script")
+    js = js.replace('"/mark.svg"', '"' + data_url(dist / "mark.svg", "image/svg+xml") + '"')
     html = re.sub(r'<script type="module"[^>]+></script>', "", html)
     html = re.sub(r'<link rel="stylesheet"[^>]+>', lambda _: f"<style>{css}</style>", html)
     html = re.sub(r'<link rel="(?:manifest|apple-touch-icon)"[^>]+>', "", html)

@@ -1,6 +1,7 @@
 import base64
 import hashlib
 import hmac
+import os
 import re
 import secrets
 import struct
@@ -16,7 +17,7 @@ from sqlalchemy.orm import Session
 
 from .core import (
     ALIAS_DOMAIN, PUBLIC_URL, digest, fail, normalize_email, now, open_seal,
-    password_hash, password_matches, seal, uid,
+    outbound_paused, password_hash, password_matches, seal, uid,
 )
 from .db import get_db
 from .models import Challenge, Delivery, Device, ExtensionAccess, ExtensionPairing, RateWindow, Recovery, User
@@ -55,6 +56,10 @@ class NewPassword(Token):
     password: str = Field(min_length=12, max_length=1024)
 
 
+class AcceptInvitation(NewPassword):
+    adult_consent: bool
+
+
 class Step(Input):
     password: str = Field(min_length=1, max_length=1024)
     code: str | None = Field(default=None, max_length=64)
@@ -91,7 +96,21 @@ def lookup_user(db, email, lock=False):
     return db.scalar(query.with_for_update() if lock else query)
 
 
+PILOT_SUFFIX = "@login.twin.invalid"
+
+
+def invitations_enabled():
+    return os.getenv("UKRYTIE_PILOT_INVITES") == "1" and outbound_paused()
+
+
+def require_outbound():
+    if outbound_paused():
+        fail(503, "OUTBOUND_PAUSED", "Отправка писем выключена. Доступны вход и приём писем на созданные адреса.")
+
+
 def delivery(db, user, recipient, subject, body):
+    if outbound_paused() or recipient.endswith(PILOT_SUFFIX):
+        return
     ident = uid()
     db.add(Delivery(id=ident, user_id=user.id, kind="service",
                     recipient=seal(recipient, f"delivery:{ident}:recipient"),
@@ -170,13 +189,14 @@ def stepped_user(request: Request, user: User = Depends(current_user)) -> User:
 def new_session(db, user, request, response):
     raw = secrets.token_urlsafe(32)
     ua = request.headers.get("user-agent", "").lower()
-    clients = (("ukrytie-android/", "Укрытие для Android"), ("ukrytie-ios/", "Укрытие для iOS"),
+    clients = (("twin-android/", "Твин для Android"), ("twin-ios/", "Твин для iOS"),
+               ("ukrytie-android/", "Твин для Android"), ("ukrytie-ios/", "Твин для iOS"),
                ("edg", "Edge"), ("firefox", "Firefox"),
                ("chrome", "Chrome"), ("safari", "Safari"))
     device_name = next((name for marker, name in clients if marker in ua), "Браузер")
     # A completed Android login is fresh authentication for the autofill picker only.
     db.add(Device(user_id=user.id, token_digest=digest("session:" + raw), device_name=device_name,
-                  autofill_login_at=now() if ua.startswith("ukrytie-android/") else None))
+                  autofill_login_at=now() if ua.startswith(("twin-android/", "ukrytie-android/")) else None))
     db.commit()
     response.set_cookie(COOKIE, raw, max_age=SESSION_LIFETIME, secure=PUBLIC_URL.startswith("https://"),
                         httponly=True, samesite="lax", path="/api/v1")
@@ -220,12 +240,40 @@ def recovery_codes(db, user):
     return codes
 
 
+@router.get("/auth/methods")
+def methods():
+    return {"email": not outbound_paused(), "invitation": invitations_enabled()}
+
+
+@router.post("/auth/invitation")
+def accept_invitation(body: AcceptInvitation, request: Request, db: Session = Depends(get_db)):
+    if not invitations_enabled():
+        fail(404, "NOT_FOUND", "Регистрация по приглашениям закрыта")
+    rate(db, "invitation", peer(request), 12, 3600)
+    if not body.adult_consent:
+        fail(422, "CONSENT_REQUIRED", "Для участия в пилоте подтвердите совершеннолетие")
+    ticket = consume(db, body.token, "pilot_invitation")
+    user = db.get(User, ticket.user_id)
+    login = secret_field(user, "email")
+    if (user.verified_at or user.status != "active" or user.consent_version != "pending-invite"
+            or not login.endswith(PILOT_SUFFIX)):
+        fail(400, "INVALID_TOKEN", "Ссылка истекла или уже использована")
+    user.password_hash = password_hash(body.password)
+    user.consent_version = "pilot-v1"
+    user.verified_at = now()
+    db.commit()
+    return {"login": login}
+
+
 @router.post("/auth/register", status_code=202)
 def register(body: Registration, request: Request, db: Session = Depends(get_db)):
+    require_outbound()
     rate(db, "register", peer(request), 12, 3600)
     if not body.adult_consent:
         fail(422, "CONSENT_REQUIRED", "Для участия в пилоте подтвердите совершеннолетие")
     email = normalize_email(body.email)
+    if email.endswith(PILOT_SUFFIX):
+        fail(422, "INVALID_EMAIL", "Укажите свой внешний почтовый ящик")
     target_hash = password_hash(body.password)
     if not lookup_user(db, email):
         ident = uid()
@@ -234,7 +282,7 @@ def register(body: Registration, request: Request, db: Session = Depends(get_db)
         db.add(user)
         try:
             db.flush()
-            mail_challenge(db, user, email, "verify", "verify-email", "Подтвердите почту для входа в Укрытие")
+            mail_challenge(db, user, email, "verify", "verify-email", "Подтвердите почту для входа в Твин")
             db.commit()
         except IntegrityError:
             db.rollback()
@@ -254,12 +302,13 @@ def verify_email(body: Token, db: Session = Depends(get_db)):
 
 @router.post("/auth/resend-verification", status_code=202)
 def resend(body: Email, request: Request, db: Session = Depends(get_db)):
+    require_outbound()
     rate(db, "resend-ip", peer(request), 12, 3600)
     email = normalize_email(body.email)
     rate(db, "resend", email, 1, 60)
     user = lookup_user(db, email, lock=True)
-    if user and not user.verified_at:
-        mail_challenge(db, user, email, "verify", "verify-email", "Подтвердите почту для входа в Укрытие")
+    if user and not user.verified_at and not email.endswith(PILOT_SUFFIX):
+        mail_challenge(db, user, email, "verify", "verify-email", "Подтвердите почту для входа в Твин")
         db.commit()
     return {"accepted": True}
 
@@ -293,12 +342,13 @@ def mfa_login(body: SecondFactor, request: Request, response: Response, db: Sess
 
 @router.post("/auth/password-reset/request", status_code=202)
 def request_reset(body: Email, request: Request, db: Session = Depends(get_db)):
+    require_outbound()
     rate(db, "reset-ip", peer(request), 12, 3600)
     email = normalize_email(body.email)
     rate(db, "reset", email, 3, 3600)
     user = lookup_user(db, email, lock=True)
-    if user and user.verified_at:
-        mail_challenge(db, user, email, "reset", "reset", "Восстановление пароля в Укрытии")
+    if user and user.verified_at and not email.endswith(PILOT_SUFFIX):
+        mail_challenge(db, user, email, "reset", "reset", "Восстановление пароля в Твине")
         db.commit()
     return {"accepted": True}
 
@@ -316,7 +366,7 @@ def confirm_reset(body: NewPassword, db: Session = Depends(get_db)):
     revoke_extensions(db, user.id)
     db.execute(delete(Device).where(Device.user_id == user.id))
     db.execute(delete(Challenge).where(Challenge.user_id == user.id, Challenge.id != ticket.id))
-    delivery(db, user, secret_field(user, "email"), "Пароль изменён", "Пароль вашего аккаунта в Укрытии изменён. Все прежние сессии завершены.")
+    delivery(db, user, secret_field(user, "email"), "Пароль изменён", "Пароль вашего аккаунта в Твине изменён. Все прежние сессии завершены.")
     db.commit()
     return {"changed": True}
 
@@ -388,7 +438,7 @@ def setup_mfa(user: User = Depends(stepped_user), db: Session = Depends(get_db))
     secret = base64.b32encode(secrets.token_bytes(20)).decode()
     token = challenge(db, user, "mfa_setup", secret, 600)
     db.commit()
-    return {"token": token, "secret": secret, "uri": "otpauth://totp/" + quote("Укрытие:" + secret_field(user, "email"), safe="") + "?secret=" + secret + "&issuer=" + quote("Укрытие")}
+    return {"token": token, "secret": secret, "uri": "otpauth://totp/" + quote("Твин:" + secret_field(user, "email"), safe="") + "?secret=" + secret + "&issuer=" + quote("Твин")}
 
 
 @router.post("/me/mfa/confirm")
@@ -429,17 +479,19 @@ def refresh_codes(user: User = Depends(stepped_user), db: Session = Depends(get_
 @router.get("/me/forwarding")
 def forwarding(user: User = Depends(current_user), db: Session = Depends(get_db)):
     ticket = db.scalar(select(Challenge).where(Challenge.user_id == user.id, Challenge.kind == "forwarding", Challenge.expires_at > now()))
-    return {"address": secret_field(user, "forwarding"), "pending_address": open_seal(ticket.payload, f"challenge:{ticket.id}") if ticket else None}
+    return {"address": secret_field(user, "forwarding"), "pending_address": open_seal(ticket.payload, f"challenge:{ticket.id}") if ticket else None,
+            **({"outbound_paused": True} if outbound_paused() else {})}
 
 
 @router.post("/me/forwarding", status_code=202)
 def new_forwarding(body: Email, user: User = Depends(current_user), db: Session = Depends(get_db)):
+    require_outbound()
     rate(db, "forwarding", user.id, 4, 3600)
     address = normalize_email(body.email)
     from .mail_service import internal_contact
     if internal_contact(address):
         fail(422, "INVALID_RECIPIENT", "Укажите свой внешний почтовый ящик")
-    mail_challenge(db, user, address, "forwarding", "forwarding", "Подтвердите адрес для пересылки из Укрытия")
+    mail_challenge(db, user, address, "forwarding", "forwarding", "Подтвердите адрес для пересылки из Твина")
     db.commit()
     return {"pending_address": address}
 
@@ -466,6 +518,7 @@ def remove_forwarding(user: User = Depends(current_user), db: Session = Depends(
 
 @router.post("/me/login-email-change", status_code=202)
 def change_email(body: Email, user: User = Depends(stepped_user), db: Session = Depends(get_db)):
+    require_outbound()
     email = normalize_email(body.email)
     rate(db, "change-email", user.id, 3, 3600)
     if not lookup_user(db, email):

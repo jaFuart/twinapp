@@ -111,7 +111,7 @@ final class MailAlerts {
         if (token == null || !token.matches("[A-Za-z0-9_-]{43}")) throw new IOException("Сервер не выдал разрешение.");
         try {
             if (!server.origin.startsWith("https://") || cursor == null || !CURSOR.matcher(cursor).matches()) {
-                throw new IOException("Проверьте версию сервера и подключение по Wi-Fi.");
+                throw new IOException("Проверьте версию сервера и подключение к сети.");
             }
             channels(ctx);
             if (!available(ctx)) throw new IOException("Разрешите уведомления в настройках Android.");
@@ -230,7 +230,7 @@ final class MailAlerts {
 
     static Notification listener(Context ctx) {
         return new Notification.Builder(ctx, SERVICE_CHANNEL).setSmallIcon(R.drawable.ic_new_mail)
-                .setContentTitle("Укрытие").setContentText("Ожидание новых писем по Wi-Fi")
+                .setContentTitle("Твин").setContentText("Ожидание новых писем")
                 .setContentIntent(openApp(ctx)).setOngoing(true).setOnlyAlertOnce(true)
                 .setShowWhen(false).setLocalOnly(true).build();
     }
@@ -300,7 +300,7 @@ final class MailAlerts {
                 } else feedback(ctx, "Не удалось получить код. Повторите нажатие.");
             }
         } catch (Exception unavailable) {
-            feedback(ctx, "Проверьте Wi-Fi и нажмите «Скопировать код» ещё раз.");
+            feedback(ctx, "Проверьте сеть и нажмите «Скопировать код» ещё раз.");
         }
     }
 

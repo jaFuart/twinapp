@@ -1,0 +1,83 @@
+from concurrent.futures import ThreadPoolExecutor
+from urllib.parse import urlsplit
+
+import pytest
+from fastapi.testclient import TestClient
+from sqlalchemy import select
+
+from app import dataops
+from app.auth import PILOT_SUFFIX
+from app.core import PUBLIC_URL, now
+from app.invite import issue
+from app.main import app
+from app.models import Challenge, Delivery, User
+from test_platform import API, PASSWORD, station
+from test_registration_code import deliver
+
+
+def browser():
+    return TestClient(app, base_url=PUBLIC_URL, headers={"Origin": PUBLIC_URL})
+
+
+def invite(factory, monkeypatch):
+    monkeypatch.setenv("UKRYTIE_PAUSE_OUTBOUND", "1")
+    monkeypatch.setenv("UKRYTIE_PILOT_INVITES", "1")
+    with factory.begin() as db:
+        link = urlsplit(issue(db))
+    assert link.query == "action=invitation" and link.fragment.startswith("token=")
+    return {"token": link.fragment.removeprefix("token="), "adult_consent": True, "password": PASSWORD}
+
+
+def test_receive_only_invite_and_mailbox(station, monkeypatch):
+    endpoint = API + "/auth/invitation"
+    payload = invite(station, monkeypatch)
+    client = browser()
+    assert client.get(API + "/auth/methods").json() == {"email": False, "invitation": True}
+    for path in ["register", "resend-verification", "password-reset/request"]:
+        body = {"email": "existing@outside.test"}
+        if path == "register":
+            body.update(password=PASSWORD, adult_consent=True)
+        assert client.post(API + "/auth/" + path, json=body).status_code == 503
+    assert client.post(endpoint, json={**payload, "adult_consent": False}).status_code == 422
+    assert client.post(endpoint, json={**payload, "email": "existing@outside.test"}).status_code == 422
+    assert client.post(endpoint, json={**payload, "token": "wrong"}).status_code == 400
+    assert client.post(endpoint, json=payload, headers={"Origin": "https://wrong.test"}).status_code == 403
+    assert client.post(API + "/auth/verify-email", json={"token": payload["token"]}).status_code == 400
+    login = client.post(endpoint, json=payload).json()["login"]
+    assert login.endswith(PILOT_SUFFIX)
+    assert client.post(endpoint, json=payload).status_code == 400
+    signed_in = client.post(API + "/auth/login", json={"email": login, "password": PASSWORD})
+    client.headers["X-CSRF-Token"] = signed_in.json()["csrf_token"]
+    assert client.get(API + "/me/forwarding").json()["outbound_paused"] is True
+    assert client.post(API + "/me/forwarding", json={"email": "me@outside.test"}).status_code == 503
+    card = client.post(API + "/identities", json={"label": "Получение кода"}).json()
+    deliver(station, card["email_alias"]["address"])
+    inbox = client.get(API + "/messages").json()["items"]
+    assert len(inbox) == 1 and inbox[0]["safe_reply"] is False
+    assert client.get(API + "/messages/" + inbox[0]["id"]).json()["verification_code"] == "001234"
+    with station() as db:
+        assert not db.scalar(select(Delivery))
+        assert len(db.scalars(select(User)).all()) == 1
+
+
+def test_receive_only_guards_expiry_and_concurrency(station, monkeypatch):
+    endpoint = API + "/auth/invitation"
+    monkeypatch.setenv("UKRYTIE_PILOT_INVITES", "0")
+    with station.begin() as db, pytest.raises(RuntimeError):
+        issue(db)
+    payload = invite(station, monkeypatch)
+    monkeypatch.setenv("UKRYTIE_PAUSE_OUTBOUND", "0")
+    assert browser().post(endpoint, json=payload).status_code == 404
+    monkeypatch.setenv("UKRYTIE_PAUSE_OUTBOUND", "1")
+    with station.begin() as db:
+        db.scalar(select(Challenge)).expires_at = now() - 1
+        db.scalar(select(User)).created_at = now() - 3700
+    assert browser().post(endpoint, json=payload).status_code == 400
+    monkeypatch.setattr(dataops, "SessionLocal", station)
+    dataops.sweep()
+    with station() as db:
+        assert db.scalar(select(User)) is None and db.scalar(select(Challenge)) is None
+    fresh = invite(station, monkeypatch)
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        codes = list(pool.map(lambda _: browser().post(endpoint, json=fresh).status_code, range(2)))
+    assert sorted(codes) == [200, 400]

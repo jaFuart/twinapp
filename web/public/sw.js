@@ -1,5 +1,5 @@
 // Only the public interface is available offline. Account data stays on the server.
-const version = "ukrytie-shell-v6";
+const version = "twin-shell-v7";
 self.addEventListener("install", (event) => {
   event.waitUntil(
     (async () => {
@@ -30,7 +30,7 @@ self.addEventListener("activate", (event) => {
     (async () => {
       await Promise.all(
         (await caches.keys())
-          .filter((key) => key.startsWith("ukrytie-shell-") && key !== version)
+          .filter((key) => (key.startsWith("ukrytie-shell-") || key.startsWith("twin-shell-")) && key !== version)
           .map((key) => caches.delete(key)),
       );
       await self.clients.claim();

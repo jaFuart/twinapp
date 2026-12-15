@@ -107,7 +107,7 @@ public final class MainActivity extends Activity {
             if (saved != null) {
                 try {
                     ServerConnection server = ServerConnection.USB_ORIGIN.equals(saved)
-                            ? ServerConnection.usb() : ServerConnection.wifi(saved);
+                            ? ServerConnection.usb() : ServerConnection.savedHttps(saved);
                     state.api = new ApiClient(server);
                     state.screen = Screen.LOGIN;
                 } catch (IllegalArgumentException error) {
@@ -143,7 +143,7 @@ public final class MainActivity extends Activity {
             return;
         }
         try {
-            if (!"ukrytie".equals(intent.getScheme())) return;
+            if (!"ukrytie".equals(intent.getScheme()) && !"twinapp".equals(intent.getScheme())) return;
             ServerConnection target = ServerConnection.fromLink(intent.getDataString());
             state.connectionDraft = target.savedValue();
             go(Screen.CONNECTION);
@@ -327,8 +327,12 @@ public final class MainActivity extends Activity {
 
     private void connectionScreen() {
         ui.heading("Подключение");
-        ui.add(ui.body, ui.text("Подключите телефон к сети компьютера с Укрытием. Вставьте строку с этого компьютера или откройте его QR-код камерой телефона.",
+        ui.add(ui.body, ui.text("Используйте Твин через интернет или выберите свой локальный сервер.",
                 16, PhoneLayout.MUTED, false), 6);
+        action(ui.body, "Подключиться к twinapp.ru", true, 16, () -> connect(ServerConnection.publicServer()));
+        ui.add(ui.body, ui.text("Локальный сервер", 18, PhoneLayout.INK, true), 28);
+        ui.add(ui.body, ui.text("В одной сети Wi-Fi с компьютером вставьте строку подключения или откройте QR-код камерой телефона.",
+                15, PhoneLayout.MUTED, false), 6);
         LinearLayout form = ui.panel();
         EditText link = ui.input(form, "Строка подключения", "https://192.168…", TEXT | InputType.TYPE_TEXT_VARIATION_URI | NO_SUGGEST);
         link.setImportantForAutofill(View.IMPORTANT_FOR_AUTOFILL_NO);
@@ -339,7 +343,7 @@ public final class MainActivity extends Activity {
         });
         showDestination(destination, state.connectionDraft);
         ui.add(form, destination, 8);
-        Button submit = action(form, "Подключиться по Wi-Fi", true, 14, () -> {
+        Button submit = action(form, "Подключиться по Wi-Fi", false, 14, () -> {
             try {
                 ServerConnection target = ServerConnection.fromLink(link.getText().toString());
                 hideKeyboard(link);
@@ -378,7 +382,7 @@ public final class MainActivity extends Activity {
     }
 
     private void loginForm(boolean mfa) {
-        ui.heading(mfa ? "Подтверждение входа" : "Вход в Укрытие");
+        ui.heading(mfa ? "Подтверждение входа" : "Вход в Твин");
         ui.add(ui.body, ui.text(state.api.server.origin, 15, PhoneLayout.MUTED, false), 6);
         LinearLayout form = ui.panel();
         if (mfa) {
@@ -419,7 +423,7 @@ public final class MainActivity extends Activity {
         });
         enterSubmits(password, submit);
         action(ui.body, "Изменить подключение", false, 14, () -> {
-            state.connectionDraft = ServerConnection.USB_ORIGIN.equals(state.api.server.origin) ? "" : state.api.server.savedValue();
+            state.connectionDraft = state.api.server.savedValue().contains("#") ? state.api.server.savedValue() : "";
             go(Screen.CONNECTION);
         });
         if (MailAlerts.enabled(this)) {
@@ -556,7 +560,7 @@ public final class MainActivity extends Activity {
         try {
             if (autofillSelected()) {
                 new AlertDialog.Builder(this).setTitle("Выключить автозаполнение?")
-                        .setMessage("Android перестанет предлагать карточки Укрытия в формах входа. Биометрия для хранилища на этом телефоне отключится.")
+                        .setMessage("Android перестанет предлагать карточки Твина в формах входа. Биометрия для хранилища на этом телефоне отключится.")
                         .setNegativeButton("Отмена", null)
                         .setPositiveButton("Выключить", (dialog, which) -> {
                             manager.disableAutofillServices();
@@ -569,7 +573,7 @@ public final class MainActivity extends Activity {
                 startActivity(new Intent(Settings.ACTION_REQUEST_SET_AUTOFILL_SERVICE, Uri.parse("package:" + getPackageName())));
             }
         } catch (ActivityNotFoundException unavailable) {
-            alert("В настройках Android откройте «Пароли и автозаполнение» и выберите Укрытие.");
+            alert("В настройках Android откройте «Пароли и автозаполнение» и выберите Твин.");
         }
     }
 
@@ -617,7 +621,7 @@ public final class MainActivity extends Activity {
 
     private void showNotificationSettings() {
         new AlertDialog.Builder(this).setTitle("Уведомления о письмах")
-                .setMessage("Разрешите показ уведомлений Укрытия в настройках Android, затем включите их в карточках.")
+                .setMessage("Разрешите показ уведомлений Твина в настройках Android, затем включите их в карточках.")
                 .setNegativeButton("Отмена", null)
                 .setPositiveButton("Открыть настройки", (dialog, which) -> startActivity(
                         new Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, getPackageName())))
@@ -726,7 +730,7 @@ public final class MainActivity extends Activity {
         String host = str(card, "site_host");
         if (!host.isEmpty()) ui.add(contact, ui.text(host, 15, PhoneLayout.MUTED, false), 6);
         if (disabled(card)) ui.add(contact, ui.text("Приём писем отключён", 15, PhoneLayout.MUTED, false), 6);
-        if (!address.isEmpty()) action(contact, "Скопировать адрес", false, 12, () -> copy("Адрес Укрытия", address));
+        if (!address.isEmpty()) action(contact, "Скопировать адрес", false, 12, () -> copy("Адрес Твина", address));
         if (!ServerConnection.USB_ORIGIN.equals(state.api.server.origin)) {
             action(contact, "Приложения для входа", false, 8, () -> {
                 Intent manage = new Intent(this, AppBindingsActivity.class);

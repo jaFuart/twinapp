@@ -10,10 +10,22 @@ final class PairingTests: XCTestCase {
         let plain = "https://192.168.7.10:8443#" + pin.uppercased()
         let escaped = try XCTUnwrap(plain.addingPercentEncoding(withAllowedCharacters: .alphanumerics))
         let pairing = try Pairing("ukrytie://connect?url=" + escaped)
+        XCTAssertEqual(pairing, try Pairing("twinapp://connect?url=" + escaped))
         XCTAssertEqual(pairing, try Pairing(plain))
         XCTAssertEqual(pairing.savedValue, "https://192.168.7.10:8443#" + pin)
         XCTAssertEqual(try Pairing("https://10.1.2.3:443#" + pin).origin, "https://10.1.2.3")
         XCTAssertNoThrow(try Pairing("https://172.31.0.2#" + pin))
+    }
+
+    func testPublicOriginIsExplicitAndSeparateFromPairingLinks() throws {
+        XCTAssertEqual(Pairing.publicServer.savedValue, "https://twinapp.ru")
+        XCTAssertEqual(try Pairing.restore("https://twinapp.ru"), .publicServer)
+        XCTAssertThrowsError(try Pairing("https://twinapp.ru"))
+        XCTAssertThrowsError(try Pairing("twinapp://connect?url=https%3A%2F%2Ftwinapp.ru"))
+        for value in ["https://twinapp.ru#" + pin, "https://twinapp.ru.evil.test", "https://twinapp.ru@evil.test",
+                      "http://twinapp.ru", "https://twinapp.ru:444", "https://twinapp.ru/"] {
+            XCTAssertThrowsError(try Pairing.restore(value))
+        }
     }
 
     func testRejectsPublicAmbiguousAndIncompleteLinks() {

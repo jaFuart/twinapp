@@ -45,7 +45,7 @@ def ensure(ip, directory):
             raise RuntimeError("The certificate is not yet valid. Check the computer clock.")
         if cert.not_valid_after_utc > now:
             return
-    subject = x509.Name([x509.NameAttribute(NameOID.COMMON_NAME, "Ukrytie Wi-Fi")])
+    subject = x509.Name([x509.NameAttribute(NameOID.COMMON_NAME, "Twin Wi-Fi")])
     cert = (x509.CertificateBuilder().subject_name(subject).issuer_name(subject)
             .public_key(key.public_key()).serial_number(x509.random_serial_number())
             .not_valid_before(now - timedelta(minutes=10)).not_valid_after(now + timedelta(days=365))

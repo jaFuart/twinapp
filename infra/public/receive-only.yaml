@@ -1,0 +1,16 @@
+# Isolate the worker as well as disabling outbound mail in all application processes.
+services:
+  worker:
+    environment:
+      UKRYTIE_PAUSE_OUTBOUND: "1"
+      UKRYTIE_SMTP_PROVIDER_APPROVED: "0"
+    networks: !override [private]
+    secrets: !override [db_application, master_key]
+  api:
+    environment:
+      UKRYTIE_PAUSE_OUTBOUND: "1"
+      UKRYTIE_SMTP_PROVIDER_APPROVED: "0"
+  ingress:
+    environment:
+      UKRYTIE_PAUSE_OUTBOUND: "1"
+      UKRYTIE_SMTP_PROVIDER_APPROVED: "0"

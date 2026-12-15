@@ -108,7 +108,7 @@ input {
   font-weight: 670;
   letter-spacing: -1.55px;
 }
-.brand svg {
+.brand img {
   filter: drop-shadow(0 1px 5px #b19cf120);
 }
 .nav {
@@ -1509,8 +1509,9 @@ select {
   .brand strong {
     font-size: 24px;
   }
-  .brand svg {
+  .brand img {
     width: 32px;
+    height: 32px;
   }
   .brand-row {
     padding-left: 17px;

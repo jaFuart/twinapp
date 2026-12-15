@@ -101,7 +101,7 @@ public final class AppBindingsActivity extends Activity {
                     if (isFinishing() || isDestroyed()) return;
                     pending = false;
                     if (FillAccount.current(this) != api) {
-                        Toast.makeText(this, "Войдите в Укрытие ещё раз.", Toast.LENGTH_SHORT).show();
+                        Toast.makeText(this, "Войдите в Твин ещё раз.", Toast.LENGTH_SHORT).show();
                         finish();
                     } else if ("STEP_UP_REQUIRED".equals(e.code) || "BAD_CREDENTIALS".equals(e.code)
                             || "MFA_REQUIRED".equals(e.code) || "INVALID_MFA".equals(e.code)) {

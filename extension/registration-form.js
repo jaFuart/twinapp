@@ -100,7 +100,7 @@
     if (!passwords.every(input => accepts(input, password)))
       return { state: "unavailable", reason: "policy", message: policyError };
     if (address != null && !accepts(email, address))
-      return { state: "unavailable", reason: "address", message: "Поле почты не принимает адрес Укрытия." };
+      return { state: "unavailable", reason: "address", message: "Поле почты не принимает адрес Твина." };
     return null;
   }
 

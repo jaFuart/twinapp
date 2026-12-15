@@ -72,4 +72,4 @@ xcodebuild -quiet -exportArchive -archivePath "$dir/Ukrytie.xcarchive" \
 unzip -q "$dir/export/Ukrytie.ipa" -d "$dir/verify"
 codesign --verify --strict "$dir/verify/Payload/Ukrytie.app"
 mkdir -p "$RUNNER_TEMP/ukrytie-device"
-cp "$dir/export/Ukrytie.ipa" "$RUNNER_TEMP/ukrytie-device/Ukrytie.ipa"
+cp "$dir/export/Ukrytie.ipa" "$RUNNER_TEMP/ukrytie-device/Twin.ipa"

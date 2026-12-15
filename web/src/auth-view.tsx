@@ -4,6 +4,7 @@ import { api, setCsrf } from "./data";
 export type AuthMode =
   | "login"
   | "register"
+  | "invitation"
   | "recover"
   | "verify-email"
   | "forwarding"
@@ -25,6 +26,7 @@ export function AuthView({
     [password, setPassword] = useState(""),
     [visible, show] = useState(false),
     [consent, agree] = useState(false),
+    [methods, setMethods] = useState<{ email: boolean; invitation: boolean }>(),
     [error, setError] = useState(""),
     [busy, setBusy] = useState(false),
     [notice, setNotice] = useState(""),
@@ -35,8 +37,9 @@ export function AuthView({
   const title = challenge
     ? "Подтвердите вход"
     : {
-        login: "Вход в Укрытие",
+        login: "Вход в Твин",
         register: "Создать аккаунт",
+        invitation: "Войти по приглашению",
         recover: "Восстановить доступ",
         "verify-email": "Подтвердить почту",
         forwarding: "Подтвердить пересылку",
@@ -44,6 +47,14 @@ export function AuthView({
         "email-change": "Подтвердить смену почты",
       }[mode];
   useEffect(() => changeTitle(title), [title, changeTitle]);
+  useEffect(() => {
+    if (location.protocol === "file:" || document.documentElement.dataset.preview === "demo") return;
+    let active = true;
+    api<{ email: boolean; invitation: boolean }>("/auth/methods")
+      .then((value) => { if (active) setMethods(value); })
+      .catch(() => {});
+    return () => { active = false; };
+  }, []);
   useEffect(() => {
     if (timer <= 0) return;
     const id = setTimeout(() => setTimer(timer - 1), 1000);
@@ -83,6 +94,14 @@ export function AuthView({
           setCsrf(res.csrf_token);
           await onLogin();
         }
+      } else if (mode === "invitation") {
+        const result = await api<{ login: string }>("/auth/invitation", "POST", {
+          token, password, adult_consent: consent,
+        });
+        setEmail(result.login);
+        setPassword("");
+        show(false);
+        setNotice("Сохраните логин для входа на всех устройствах. Восстановление пароля по почте отключено.");
       } else if (mode === "register") {
         await api("/auth/register", "POST", {
           email,
@@ -164,9 +183,15 @@ export function AuthView({
       {notice ? (
         <>
           <div className="form-result">
-            <MailCheck />
+            {mode === "invitation" ? <ShieldCheck /> : <MailCheck />}
             <p>{notice}</p>
           </div>
+          {mode === "invitation" && (
+            <label>
+              Ваш логин
+              <input readOnly value={email} onFocus={(event) => event.target.select()} />
+            </label>
+          )}
           {mode === "register" && (
             <button
               type="button"
@@ -203,10 +228,10 @@ export function AuthView({
             <>
               {mail ? (
                 <label>
-                  Электронная почта
+                  {mode === "login" && methods?.email === false ? "Логин" : "Электронная почта"}
                   <input
                     type="email"
-                    autoComplete="email"
+                    autoComplete={mode === "login" ? "username" : "email"}
                     placeholder="name@example.ru"
                     value={email}
                     onChange={(e) => setEmail(e.target.value)}
@@ -214,13 +239,18 @@ export function AuthView({
                     maxLength={320}
                   />
                 </label>
+              ) : mode === "invitation" ? (
+                <p className="notice">
+                  Придумайте пароль. Твин выдаст отдельный логин. В закрытой версии
+                  можно получать письма и коды. Отправка и восстановление по почте отключены.
+                </p>
               ) : (
                 <p className="notice">
                   <ShieldCheck size={18} /> Подтвердите действие, запрошенное по
                   ссылке из письма.
                 </p>
               )}
-              {["login", "register", "reset"].includes(mode) && (
+              {["login", "register", "reset", "invitation"].includes(mode) && (
                 <label>
                   Пароль
                   <div className="password">
@@ -247,7 +277,7 @@ export function AuthView({
                   </div>
                 </label>
               )}
-              {mode === "register" && (
+              {(mode === "register" || mode === "invitation") && (
                 <>
                   <label className="check">
                     <input
@@ -268,7 +298,9 @@ export function AuthView({
                   {terms && (
                     <div className="notice">
                       Стенд предназначен для проверки на синтетических данных.
-                      Адрес аккаунта нужен для входа и восстановления доступа.
+                      {mode === "invitation"
+                        ? "Служебный логин используется только для входа. Сохраните его вместе с паролем."
+                        : "Адрес аккаунта нужен для входа и восстановления доступа."}{" "}
                       Тексты писем обрабатываются сервером для показа и
                       пересылки. Не используйте стенд для рассылок или хранения
                       чувствительной переписки.
@@ -290,7 +322,7 @@ export function AuthView({
                 ? "Подтвердить"
                 : mode === "login"
                   ? "Войти"
-                  : mode === "register"
+                  : mode === "register" || mode === "invitation"
                     ? "Создать аккаунт"
                     : mode === "recover"
                       ? "Получить ссылку"
@@ -298,7 +330,13 @@ export function AuthView({
                         ? "Сохранить пароль"
                         : "Подтвердить"}
           </button>
-          {!challenge && mode === "login" && (
+          {!challenge && mode === "login" && methods?.email === false && (
+            <p className="notice">
+              {methods.invitation ? "Новый аккаунт можно создать по приглашению." : "Регистрация временно закрыта."}
+              {" "}Восстановление по почте отключено.
+            </p>
+          )}
+          {!challenge && mode === "login" && methods?.email !== false && (
             <div className="form-links">
               <button type="button" onClick={() => switchMode("register")}>
                 Создать аккаунт

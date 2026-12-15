@@ -26,7 +26,7 @@ public final class RegistrationActivity extends FormFillActivity {
             return;
         }
         if (form.unsupportedPattern) {
-            note("В форме задан собственный шаблон пароля. Укрытие не может проверить его на телефоне.");
+            note("В форме задан собственный шаблон пароля. Твин не может проверить его на телефоне.");
             button("Закрыть", false, this::finish);
             return;
         }
@@ -39,13 +39,13 @@ public final class RegistrationActivity extends FormFillActivity {
                 note("Адрес карточки не подходит по длине для поля логина.");
             } else if ("saved".equals(state)) {
                 note(plan.optString("address"));
-                note("Для этого адреса уже сохранён пароль. Укрытие подставит его в оба поля.");
+                note("Для этого адреса уже сохранён пароль. Твин подставит его в оба поля.");
                 button("Заполнить из карточки", true, () -> reuse(plan));
             } else if (form.minimumLength > form.maximumLength) {
                 note("Оба поля должны принимать один пароль длиной от 16 до 64 символов. У этой формы другие ограничения.");
             } else {
                 note("empty".equals(state) ? "Адрес карточки · " + plan.optString("address")
-                        : "Укрытие создаст адрес и сохранит его вместе с паролем в одной карточке.");
+                        : "Твин создаст адрес и сохранит его вместе с паролем в одной карточке.");
                 length = Math.max(form.minimumLength, Math.min(form.maximumLength, length == 0 ? 24 : length));
                 generator(form);
                 button("Сохранить и заполнить", true, () -> register(plan));
@@ -145,7 +145,7 @@ public final class RegistrationActivity extends FormFillActivity {
 
     private static String unavailable(String reason) {
         switch (reason) {
-            case "ambiguous": return "Для этой регистрации подходят несколько карточек. Проверьте привязки в Укрытии.";
+            case "ambiguous": return "Для этой регистрации подходят несколько карточек. Проверьте привязки в Твине.";
             case "inactive": return "Адрес карточки отключён или удалён.";
             case "different_login": return "В карточке этого адреса сохранён другой логин.";
             case "quota": return "В вашем тарифе закончились свободные места для нового адреса.";

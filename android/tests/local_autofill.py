@@ -24,7 +24,7 @@ from vault_fixture import encrypt_box, new_vault
 
 FIXTURE = "ru.ukrytie.training."
 SERVICE = APP + "/.UkrytieAutofillService"
-PICK = "Выбрать карточку Укрытия"
+PICK = "Выбрать карточку Твина"
 
 
 def start_vault(http, email, password):
@@ -159,7 +159,7 @@ def verify_biometrics(phone, item, email, password, key, finger):
 
     phone.run("shell", "am", "force-stop", APP)
     phone.run("shell", "am", "start", "-W", "-n", APP + "/.MainActivity")
-    phone.find(lambda n: n["text"] == "Вход в Укрытие", "account login still required on restart")
+    phone.find(lambda n: n["text"] == "Вход в Твин", "account login still required on restart")
     phone.input_fields([email, password])
     click(phone, "Войти")
     phone.find(lambda n: n["text"] == "Хранилище паролей", "signed in")
@@ -205,11 +205,11 @@ def run(adb, serial, wifi, origin, other, browser, target="both", finger=None):
         phone.run("shell", "am", "start", "-W", "-a", "android.intent.action.VIEW",
                   "-d", "ukrytie://connect?url=" + quote(wifi, safe=""), "-p", APP)
         click(phone, "Подключиться по Wi-Fi")
-        phone.find(lambda n: n["text"] == "Вход в Укрытие", "paired owner login")
+        phone.find(lambda n: n["text"] == "Вход в Твин", "paired owner login")
         phone.input_fields([email, password])
         click(phone, "Войти")
         click(phone, "Включить автозаполнение")
-        provider = phone.find(lambda n: n["package"] == "com.android.settings" and labeled(n, "Укрытие"),
+        provider = phone.find(lambda n: n["package"] == "com.android.settings" and labeled(n, "Твин"),
                               "Ukrytie in Android's autofill settings")
         phone.tap(provider)
         phone.tap(phone.find(lambda n: n["resource-id"] == "android:id/button1", "confirm autofill provider"))

@@ -24,7 +24,7 @@ final class AlertTransport {
             c.setRequestProperty("Accept", "application/json");
             c.setRequestProperty("Authorization", "Bearer " + token);
             c.setRequestProperty("Cache-Control", "no-store");
-            c.setRequestProperty("User-Agent", "Ukrytie-Android/1");
+            c.setRequestProperty("User-Agent", "Twin-Android/1");
             if (post) {
                 c.setRequestMethod("POST");
                 c.setRequestProperty("Content-Type", "application/json");

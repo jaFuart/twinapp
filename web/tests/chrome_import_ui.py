@@ -61,7 +61,7 @@ def reveal(client, ident, headers):
 def preview(dialog, account_password, rows):
     dialog.locator('input[type="file"]').set_input_files(fixture(rows))
     heading = dialog.get_by_role("heading", name="Предпросмотр импорта")
-    unlock = dialog.get_by_label("Пароль от Укрытия")
+    unlock = dialog.get_by_label("Пароль от Твина")
     expect(heading.or_(unlock)).to_be_visible(timeout=12000)
     if unlock.is_visible():
         unlock.fill(account_password)

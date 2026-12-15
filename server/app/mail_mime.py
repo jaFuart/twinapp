@@ -126,7 +126,7 @@ def parse_mime(raw):
                 html.append("".join(parser.text))
         parsed.body = "\n".join(plain or html).replace("\x00", "").strip()
         automated = str(msg.get("Auto-Submitted", "no")).lower().strip() != "no"
-        loop_marker = "X-Ukrytie-Loop" in msg
+        loop_marker = "X-Twin-Loop" in msg or "X-Ukrytie-Loop" in msg
         parsed.can_reply = bool(parsed.sender and reply_to == parsed.sender and not parsed.reason and not automated)
         parsed.forward = not parsed.reason and not automated and not loop_marker
     except (ValueError, KeyError, TypeError, IndexError, AttributeError, RecursionError, UnicodeError):

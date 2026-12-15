@@ -298,7 +298,7 @@ export function Settings(
         const url = URL.createObjectURL(await response.blob());
         const link = document.createElement("a");
         link.href = url;
-        link.download = "ukrytie-export.zip";
+        link.download = "twin-export.zip";
         link.click();
         setTimeout(() => URL.revokeObjectURL(url), 2000);
         setResult("Архив аккаунта подготовлен для скачивания.");
@@ -362,7 +362,9 @@ export function Settings(
           </span>
           <div>
             <h2>Пересылка писем</h2>
-            <p>Письма будут приходить в ваш подтверждённый ящик.</p>
+            <p>{a.space.forwarding.outbound_paused
+              ? "Письма и коды доступны во входящих. Пересылка и ответы временно отключены."
+              : "Письма будут приходить в ваш подтверждённый ящик."}</p>
           </div>
         </div>
         {a.space.forwarding.address && (
@@ -387,7 +389,7 @@ export function Settings(
             Ожидает подтверждения: {a.space.forwarding.pending_address}
           </p>
         )}
-        {a.demo ? (
+        {a.space.forwarding.outbound_paused ? null : a.demo ? (
           <button className="btn secondary" onClick={a.login}>
             Войти и настроить
           </button>

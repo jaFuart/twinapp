@@ -388,7 +388,7 @@ export function ChromeImport({ onImported, onClose }: Props) {
         <form className="form" onSubmit={confirm}>
           <h3>Подтвердите доступ</h3>
           <label>
-            Пароль от Укрытия
+            Пароль от Твина
             <input
               type="password"
               autoComplete="current-password"

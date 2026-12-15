@@ -25,7 +25,7 @@ if not re.fullmatch(r"[a-p]{32}", CLIENT_ID):
 EXTENSION_ORIGIN = "chrome-extension://" + CLIENT_ID
 PAIR_SECONDS = 300
 TOKEN_SECONDS = 90 * 86400
-CLIENT_NAME = "Укрытие для Chromium"
+CLIENT_NAME = "Твин для Chromium"
 CODE_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
 
 

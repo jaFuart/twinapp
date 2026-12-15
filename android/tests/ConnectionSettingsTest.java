@@ -15,6 +15,9 @@ public final class ConnectionSettingsTest {
             ServerConnection direct = ServerConnection.wifi(" " + value + " ");
             String link = "ukrytie://connect?url=" + URLEncoder.encode(value, "UTF-8");
             ServerConnection linked = ServerConnection.fromLink(link);
+            if (!linked.savedValue().equals(ServerConnection.fromLink(link.replace("ukrytie:", "twinapp:")).savedValue())) {
+                throw new AssertionError("Inconsistent pairing links");
+            }
             if (!origin.equals(direct.origin) || !direct.savedValue().equals(linked.savedValue())
                     || !linked.savedValue().equals(origin + "#" + pin.toLowerCase(java.util.Locale.ROOT))) {
                 throw new AssertionError("Invalid pairing round trip");
@@ -40,7 +43,19 @@ public final class ConnectionSettingsTest {
             reject(value);
         }
         if (!"http://localhost:8080".equals(ServerConnection.usb().savedValue())) throw new AssertionError();
-        System.out.println("PASS connection settings, private IPv4 boundaries, Wi-Fi and QR links");
+        ServerConnection internet = ServerConnection.savedHttps(ServerConnection.publicServer().savedValue());
+        if (!internet.origin.equals("https://twinapp.ru") || !internet.savedValue().equals(internet.origin)
+                || internet.open("/health/ready").getInstanceFollowRedirects()) throw new AssertionError("Invalid public origin");
+        reject(internet.origin);
+        reject("twinapp://connect?url=" + URLEncoder.encode(internet.origin, "UTF-8"));
+        for (String value : new String[] {"http://twinapp.ru", "https://twinapp.ru.evil.test", "https://twinapp.ru#" + pin,
+                "https://twinapp.ru@evil.test", "https://twinapp.ru/", ServerConnection.USB_ORIGIN}) {
+            try {
+                ServerConnection.savedHttps(value);
+                throw new AssertionError("Unexpected server accepted");
+            } catch (IllegalArgumentException expected) { }
+        }
+        System.out.println("PASS public HTTPS, private IPv4 boundaries, Wi-Fi, USB and QR links");
     }
 
     private static void reject(String value) {

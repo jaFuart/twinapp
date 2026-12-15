@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">Укрытие</string>
-    <color name="brand">#7460D7</color>
+    <string name="app_name">Твин</string>
+    <color name="brand">#6748D2</color>
     <style name="AppTheme" parent="@android:style/Theme.Material.Light.NoActionBar">
         <item name="android:fontFamily">sans</item>
         <item name="android:colorAccent">@color/brand</item>

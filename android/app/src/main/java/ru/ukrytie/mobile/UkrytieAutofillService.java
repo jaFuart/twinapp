@@ -84,7 +84,7 @@ public final class UkrytieAutofillService extends AutofillService {
             int flags = PendingIntent.FLAG_ONE_SHOT;
             if (Build.VERSION.SDK_INT >= 31) flags |= PendingIntent.FLAG_MUTABLE;
             PendingIntent sender = PendingIntent.getActivity(this, 0, unlock, flags);
-            Dataset.Builder suggestion = new Dataset.Builder(label(this, registration ? "Создать адрес и пароль" : "Выбрать карточку Укрытия"))
+            Dataset.Builder suggestion = new Dataset.Builder(label(this, registration ? "Создать адрес и пароль" : "Выбрать карточку Твина"))
                     .setValue(form.login, null).setValue(form.password, null);
             if (registration) suggestion.setValue(form.confirmation, null);
             Dataset locked = suggestion.setAuthentication(sender.getIntentSender()).build();

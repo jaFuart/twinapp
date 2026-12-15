@@ -12,7 +12,7 @@ final class FillAccount {
 
     static ApiClient paired(Context context) {
         String saved = context.getSharedPreferences("server", Context.MODE_PRIVATE).getString("connection", "");
-        try { return new ApiClient(ServerConnection.wifi(saved)); }
+        try { return new ApiClient(ServerConnection.savedHttps(saved)); }
         catch (IllegalArgumentException notPaired) { return null; }
     }
 

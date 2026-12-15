@@ -25,6 +25,7 @@ import javax.net.ssl.X509TrustManager;
 /** Immutable server address and trust policy for a single API client. */
 final class ServerConnection {
     static final String USB_ORIGIN = "http://localhost:8080";
+    static final String PUBLIC_ORIGIN = "https://twinapp.ru";
     private static final Pattern WIFI = Pattern.compile(
             "https://([0-9]{1,3}(?:\\.[0-9]{1,3}){3})(?::([1-9][0-9]{0,4}))?#([0-9a-f]{64})", Pattern.CASE_INSENSITIVE);
     final String origin;
@@ -40,6 +41,14 @@ final class ServerConnection {
 
     static ServerConnection usb() {
         return new ServerConnection(USB_ORIGIN, null, null);
+    }
+
+    static ServerConnection publicServer() {
+        return new ServerConnection(PUBLIC_ORIGIN, null, null);
+    }
+
+    static ServerConnection savedHttps(String value) {
+        return PUBLIC_ORIGIN.equals(value) ? publicServer() : wifi(value);
     }
 
     static ServerConnection wifi(String value) {
@@ -62,7 +71,7 @@ final class ServerConnection {
 
     static ServerConnection fromLink(String value) {
         if (value == null || value.length() > 512) throw invalidLink();
-        if (!value.trim().startsWith("ukrytie:")) return wifi(value);
+        if (!value.trim().startsWith("ukrytie:") && !value.trim().startsWith("twinapp:")) return wifi(value);
         try {
             URI uri = URI.create(value.trim());
             String query = uri.getRawQuery();
@@ -79,11 +88,12 @@ final class ServerConnection {
     }
 
     String savedValue() {
-        return ip == null ? USB_ORIGIN : origin + "#" + fingerprint;
+        return ip == null ? origin : origin + "#" + fingerprint;
     }
 
     HttpURLConnection open(String path) throws IOException {
         HttpURLConnection connection = (HttpURLConnection) new URL(origin + "/api/v1" + path).openConnection(Proxy.NO_PROXY);
+        connection.setInstanceFollowRedirects(false);
         if (ip != null) ((HttpsURLConnection) connection).setSSLSocketFactory(pinnedSockets());
         return connection;
     }

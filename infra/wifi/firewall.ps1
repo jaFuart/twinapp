@@ -48,7 +48,7 @@ $scope = @{
     EdgeTraversalPolicy = 'Block'
 }
 if ($existing) { Set-NetFirewallRule @scope -ErrorAction Stop | Out-Null }
-else { New-NetFirewallRule @scope -DisplayName "Ukrytie Android Wi-Fi ($ipText port $Port)" -Group $group -ErrorAction Stop | Out-Null }
+else { New-NetFirewallRule @scope -DisplayName "Twin Android Wi-Fi ($ipText port $Port)" -Group $group -ErrorAction Stop | Out-Null }
 $applied = Get-NetFirewallRule -Name $name -PolicyStore ActiveStore -ErrorAction Stop
 if (-not $applied -or $applied.Enabled -ne 'True' -or $applied.Action -ne 'Allow') { throw 'Windows did not activate the rule.' }
 Write-Output "Allowed TCP $ipText port $Port from $cidr on $($iface.InterfaceAlias) ($firewallProfile)."

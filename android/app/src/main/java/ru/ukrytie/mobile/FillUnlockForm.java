@@ -14,7 +14,7 @@ final class FillUnlockForm {
     static void show(PhoneLayout ui, Submit callback) {
         LinearLayout form = ui.panel();
         form.setImportantForAutofill(View.IMPORTANT_FOR_AUTOFILL_NO_EXCLUDE_DESCENDANTS);
-        EditText password = ui.input(form, "Пароль Укрытия", "", InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD);
+        EditText password = ui.input(form, "Пароль Твина", "", InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD);
         EditText factor = ui.input(form, "Код MFA, если включён", "", InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD);
         password.setFilters(new InputFilter[] { new InputFilter.LengthFilter(1024) });
         factor.setFilters(new InputFilter[] { new InputFilter.LengthFilter(128) });

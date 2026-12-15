@@ -171,7 +171,7 @@ def run(adb, serial, wifi, check_job):
     link = "ukrytie://connect?url=" + quote(wifi, safe="")
     phone.run("shell", "am", "start", "-W", "-a", "android.intent.action.VIEW", "-d", link, "-p", APP)
     phone.click("Подключиться по Wi-Fi")
-    phone.find(lambda n: n["text"] == "Вход в Укрытие", "login")
+    phone.find(lambda n: n["text"] == "Вход в Твин", "login")
 
     http = build_opener(ProxyHandler({}), HTTPCookieProcessor(CookieJar()))
     email, password = new_account(http)
@@ -235,7 +235,7 @@ def run(adb, serial, wifi, check_job):
         pending = delivered(http, card, "После перезапуска")
     foreground(phone)
     if check_job:
-        phone.find(lambda n: n["text"] == "Вход в Укрытие", "fresh login after process restart")
+        phone.find(lambda n: n["text"] == "Вход в Твин", "fresh login after process restart")
         phone.input_fields([email, password])
         phone.click("Войти")
         phone.find(lambda n: n["text"] == DISABLE and n["enabled"] == "true", "same account restored alerts")
@@ -253,7 +253,7 @@ def run(adb, serial, wifi, check_job):
     foreground(phone)
     enable(phone)
     phone.click("Выйти")
-    phone.find(lambda n: n["text"] == "Вход в Укрытие", "signed out")
+    phone.find(lambda n: n["text"] == "Вход в Твин", "signed out")
     assert_silent_delivery(phone, http, card, "После выхода")
     assert not mail_keys(phone) and not phone.run("reverse", "--list").strip()
     print("PASS no old-mail alert, no copy action for ambiguous mail, disable cleared alerts, logout")

@@ -233,7 +233,7 @@ def order_view(order: Order, cfg: Provider | None) -> dict:
         amount = f"{order.amount_minor // 100}.{order.amount_minor % 100:02d}"
         extras = custom(order)
         params = {"MerchantLogin": cfg.merchant, "OutSum": amount, "InvId": str(order.invoice),
-                  "Description": "Укрытие Plus, 30 дней", "Culture": "ru", "IsTest": "1",
+                  "Description": "Твин Plus, 30 дней", "Culture": "ru", "IsTest": "1",
                   "SignatureValue": signature([cfg.merchant, amount, str(order.invoice), cfg.password1], extras),
                   **extras}
         url = "https://auth.robokassa.ru/Merchant/Index.aspx?" + urlencode(params)

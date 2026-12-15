@@ -71,6 +71,6 @@ final class AlertSession {
         Cipher cipher = Cipher.getInstance("AES/GCM/NoPadding");
         cipher.init(Cipher.DECRYPT_MODE, key(false), new GCMParameterSpec(128, Base64.decode(parts[0], Base64.NO_WRAP)));
         JSONObject obj = new JSONObject(new String(cipher.doFinal(Base64.decode(parts[1], Base64.NO_WRAP)), StandardCharsets.UTF_8));
-        return new AlertSession(ServerConnection.wifi(obj.getString("server")), obj.getString("token"), obj.getString("generation"));
+        return new AlertSession(ServerConnection.savedHttps(obj.getString("server")), obj.getString("token"), obj.getString("generation"));
     }
 }

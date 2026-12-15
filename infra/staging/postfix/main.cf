@@ -1,11 +1,11 @@
 compatibility_level = 3.6
-myhostname = mx.alias.ukrytie.test
-mydomain = alias.ukrytie.test
+myhostname = mx.alias.twin.test
+mydomain = alias.twin.test
 myorigin = $mydomain
 mydestination =
 inet_interfaces = all
 inet_protocols = ipv4
-relay_domains = alias.ukrytie.test notify.alias.ukrytie.test
+relay_domains = alias.twin.test notify.alias.twin.test
 relay_recipient_maps = proxy:pgsql:/etc/postfix/recipients.cf
 smtpd_relay_restrictions = reject_unauth_destination
 smtpd_recipient_restrictions = reject_unlisted_recipient

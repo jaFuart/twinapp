@@ -167,7 +167,7 @@ def download_export(export_id: str, user: User = Depends(current_user), db: Sess
         fail(403, "TOKEN_INVALID", "Ссылка истекла или уже использована")
     db.commit()
     return StreamingResponse(stream_zip(db, row), media_type="application/zip", headers={
-        "Content-Disposition": 'attachment; filename="ukrytie-export.zip"', "Cache-Control": "no-store",
+        "Content-Disposition": 'attachment; filename="twin-export.zip"', "Cache-Control": "no-store",
         "X-Content-Type-Options": "nosniff"})
 
 
@@ -257,6 +257,8 @@ def purge_owner(db: Session, user_id: str, retired: list[str]):
 def sweep():
     at = now()
     with SessionLocal.begin() as db:
+        db.execute(delete(User).where(User.consent_version == "pending-invite", User.verified_at.is_(None),
+                                      User.created_at < at - 3600))
         db.execute(delete(ExtensionPairing).where(ExtensionPairing.expires_at <= at))
         sweep_shares(db, at)
         db.execute(delete(ExtensionAccess).where(ExtensionAccess.expires_at <= at))
@@ -320,7 +322,7 @@ def replay_deletions():
 
 
 if __name__ == "__main__":
-    parser = argparse.ArgumentParser(description="Сроки хранения и восстановление удалений Укрытия")
+    parser = argparse.ArgumentParser(description="Сроки хранения и восстановление удалений Твина")
     parser.add_argument("command", choices=["sweep", "replay-deletions"])
     args = parser.parse_args()
     if args.command == "sweep":

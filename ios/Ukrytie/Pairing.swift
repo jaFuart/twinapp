@@ -1,19 +1,30 @@
 import Foundation
 
 struct Pairing: Equatable, Sendable {
+    static let publicServer = Pairing()
     let host: String
     let port: Int
     let fingerprint: String
 
     var origin: String { "https://" + host + (port == 443 ? "" : ":\(port)") }
-    var savedValue: String { origin + "#" + fingerprint }
+    var savedValue: String { self == Self.publicServer ? origin : origin + "#" + fingerprint }
+
+    private init() {
+        host = "twinapp.ru"
+        port = 443
+        fingerprint = ""
+    }
+
+    static func restore(_ value: String) throws -> Pairing {
+        if value == publicServer.origin { return publicServer }
+        return try Pairing(value)
+    }
 
     init(_ input: String) throws {
         let trimmed = input.trimmingCharacters(in: .whitespacesAndNewlines)
-        let linkPrefix = "ukrytie://connect?url="
         guard trimmed.utf8.count <= 512 else { throw APIError.invalidPairing }
         var value = trimmed
-        if trimmed.hasPrefix(linkPrefix) {
+        if let linkPrefix = ["twinapp://connect?url=", "ukrytie://connect?url="].first(where: { trimmed.hasPrefix($0) }) {
             let encoded = trimmed.dropFirst(linkPrefix.count)
             guard !encoded.contains("&"), !encoded.contains("#"),
                   let decoded = String(encoded).removingPercentEncoding else { throw APIError.invalidPairing }

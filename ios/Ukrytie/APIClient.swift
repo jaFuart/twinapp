@@ -11,7 +11,15 @@ final class GatewayTrust: NSObject, URLSessionTaskDelegate, @unchecked Sendable 
         let space = challenge.protectionSpace
         guard space.authenticationMethod == NSURLAuthenticationMethodServerTrust,
               space.protocol == "https", space.host == pairing.host, space.port == pairing.port,
-              let trust = space.serverTrust, accepts(trust) else {
+              let trust = space.serverTrust else {
+            completionHandler(.cancelAuthenticationChallenge, nil)
+            return
+        }
+        if pairing == .publicServer {
+            completionHandler(.performDefaultHandling, nil)
+            return
+        }
+        guard accepts(trust) else {
             completionHandler(.cancelAuthenticationChallenge, nil)
             return
         }
@@ -234,7 +242,7 @@ actor APIClient {
         var request = URLRequest(url: url)
         request.setValue("application/json", forHTTPHeaderField: "Accept")
         request.setValue("no-store", forHTTPHeaderField: "Cache-Control")
-        request.setValue("Ukrytie-iOS/1", forHTTPHeaderField: "User-Agent")
+        request.setValue("Twin-iOS/1", forHTTPHeaderField: "User-Agent")
         if let credentials { request.setValue("ukrytie_session=" + credentials.cookie, forHTTPHeaderField: "Cookie") }
         if let body {
             request.httpMethod = "POST"
@@ -268,10 +276,14 @@ actor APIClient {
             case .userCancelledAuthentication, .secureConnectionFailed, .serverCertificateHasBadDate,
                  .serverCertificateUntrusted, .serverCertificateHasUnknownRoot, .serverCertificateNotYetValid:
                 throw APIError(status: 0, code: "CERTIFICATE",
-                    message: "Не удалось подтвердить сертификат. Сверьте строку подключения и дату на iPhone.")
+                    message: pairing == .publicServer
+                        ? "Не удалось подтвердить сертификат twinapp.ru. Проверьте дату на iPhone."
+                        : "Не удалось подтвердить сертификат. Сверьте строку подключения и дату на iPhone.")
             default:
                 throw APIError(status: 0, code: "CONNECTION",
-                    message: "Нет связи с сервером. Проверьте подключение к одной сети Wi-Fi и доступ к локальной сети.")
+                    message: pairing == .publicServer
+                        ? "Нет связи с twinapp.ru. Проверьте доступ к интернету и попробуйте ещё раз."
+                        : "Нет связи с сервером. Проверьте подключение к одной сети Wi-Fi и доступ к локальной сети.")
             }
         }
         try Task.checkCancellation()

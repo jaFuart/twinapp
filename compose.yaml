@@ -7,7 +7,7 @@ x-server: &server
     UKRYTIE_DATABASE_URL: postgresql+psycopg://ukrytie:local-development@db:5432/ukrytie
     UKRYTIE_DATA_DIR: /var/lib/ukrytie
     UKRYTIE_ENV: development
-    UKRYTIE_ALIAS_DOMAIN: alias.ukrytie.test
+    UKRYTIE_ALIAS_DOMAIN: alias.twin.test
     UKRYTIE_PUBLIC_URL: http://localhost:8080
     UKRYTIE_SMTP_HOST: mailpit
     UKRYTIE_SMTP_PORT: 1025

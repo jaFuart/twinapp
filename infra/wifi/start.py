@@ -147,7 +147,7 @@ def run(args):
             raise RuntimeError(f"Docker сообщил другую привязку порта: {published}. Шлюз остановлен.")
         verify(ip, args.port, tls / "server.crt", pin)
         pairing = f"https://{host_port(ip, args.port)}#{pin}"
-        link = "ukrytie://connect?url=" + quote(pairing, safe="")
+        link = "twinapp://connect?url=" + quote(pairing, safe="")
         if save_qr:
             save_qr(link)
         print(pairing)

@@ -82,7 +82,7 @@ def listener(handler, inbound=False, tls_context=None, **options):
         sock.bind(("127.0.0.1", 0))
         port = sock.getsockname()[1]
     controller = build_controller(handler, "127.0.0.1", port) if inbound else Controller(
-        handler, hostname="127.0.0.1", server_hostname="sink.ukrytie.test", port=port, tls_context=tls_context, **options)
+        handler, hostname="127.0.0.1", server_hostname="sink.twin.test", port=port, tls_context=tls_context, **options)
     controller.start()
     try:
         yield port

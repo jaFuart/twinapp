@@ -52,6 +52,7 @@ export interface Subscription {
   period_end?: number | null;
 }
 export interface Forward {
+  outbound_paused?: boolean;
   address: string | null;
   pending_address: string | null;
 }
@@ -137,7 +138,7 @@ export function demoSpace(): Space {
       version: 1,
       created_at: sampleTime(i),
       email_alias: {
-        address: hosts[i] + "@ukrytie.test",
+        address: hosts[i] + "@twin.test",
         state: "active",
         muted: false,
         forwarding_enabled: false,

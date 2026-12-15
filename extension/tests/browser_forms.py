@@ -101,7 +101,7 @@ def exercise(ctx, server):
         route.fulfill(status=200, content_type="text/html; charset=utf-8", body=html)
     ctx.route("https://*.example.test/**", fixture)
     page.goto("https://store.example.test/register")
-    button = page.get_by_role("button", name="Подключить Укрытие", exact=True)
+    button = page.get_by_role("button", name="Подключить Твин", exact=True)
     expect(button).to_be_visible()
     # Synthetic DOM events from the site do not initiate an extension operation.
     button.evaluate("button => button.click()")

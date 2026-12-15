@@ -22,21 +22,8 @@ import { service, dateLabel, type Identity, type Message } from "./data";
 export function Logo() {
   return (
     <span className="brand">
-      <svg width="37" height="37" viewBox="0 0 42 42" aria-hidden="true">
-        <g
-          fill="none"
-          stroke="currentColor"
-          strokeWidth="3.3"
-          strokeLinecap="round"
-          strokeLinejoin="round"
-        >
-          <path d="M3 19 21 7l18 12" />
-          <path d="m3 26 18-12 18 12" />
-          <path d="m8 30 13-9 13 9" />
-          <path d="m14 34 7-5 7 5" />
-        </g>
-      </svg>
-      <strong>Укрытие</strong>
+      <img width="37" height="37" src="/mark.svg" alt="" />
+      <strong>Твин</strong>
     </span>
   );
 }

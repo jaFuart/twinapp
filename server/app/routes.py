@@ -11,7 +11,7 @@ from sqlalchemy.orm import Session, defer
 
 from .auth import Input, current_user, stepped_user
 from .billing import current_plan, lock_account
-from .core import ALIAS_DOMAIN, digest, fail, hostname, normalize_email, now, open_seal, seal, uid
+from .core import ALIAS_DOMAIN, digest, fail, hostname, normalize_email, now, open_seal, outbound_paused, seal, uid
 from .db import get_db
 from .models import AndroidAutofillBinding, Block, Delivery, Identity, Issuance, Message, Tombstone, User
 from .mail_models import MailReceipt
@@ -82,7 +82,7 @@ def page(db, query, model, limit, cursor):
 
 
 def identity_view(row, user):
-    effective = row.forwarding_enabled and bool(user.forwarding) and row.state == "active"
+    effective = not outbound_paused() and row.forwarding_enabled and bool(user.forwarding) and row.state == "active"
     return {"id": row.id, "label": row.label, "site_host": row.site_host, "login_origin": row.login_origin, "note": row.note,
             "version": row.version, "created_at": row.created_at, "updated_at": row.updated_at,
             "email_alias": {"address": row.address, "state": row.state, "muted": row.muted,
@@ -277,6 +277,8 @@ def get_message(db, user, ident):
 def message_view(row, include_body=True):
     result = {key: getattr(row, key) for key in ("id", "identity_id", "conversation_id", "read", "direction",
                                                 "state", "created_at", "expires_at", "safe_reply")}
+    if outbound_paused():
+        result["safe_reply"] = False
     for field in (("sender", "subject", "body_text") if include_body else ("sender", "subject")):
         result[field] = open_seal(getattr(row, field), f"message:{row.id}:{field}")
     return result

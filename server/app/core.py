@@ -18,7 +18,7 @@ from fastapi import HTTPException
 
 LOCAL_DIR = Path(os.getenv("UKRYTIE_DATA_DIR", Path(__file__).resolve().parents[1] / ".local"))
 PUBLIC_URL = os.getenv("UKRYTIE_PUBLIC_URL", "http://localhost:5173").rstrip("/")
-ALIAS_DOMAIN = os.getenv("UKRYTIE_ALIAS_DOMAIN", "alias.ukrytie.test").lower()
+ALIAS_DOMAIN = os.getenv("UKRYTIE_ALIAS_DOMAIN", "alias.twin.test").lower()
 PRODUCTION = os.getenv("UKRYTIE_ENV", "development") == "production"
 URL = urlsplit(PUBLIC_URL)
 if URL.path or URL.query or URL.fragment or URL.username or not URL.hostname:
@@ -29,6 +29,10 @@ if URL.scheme != "https" and (PRODUCTION or URL.hostname not in {"127.0.0.1", "l
 
 def fail(status: int, code: str, message: str, **details):
     raise HTTPException(status, detail={"code": code, "message": message, "details": details})
+
+
+def outbound_paused() -> bool:
+    return os.getenv("UKRYTIE_PAUSE_OUTBOUND", "0") == "1"
 
 
 def now() -> int:

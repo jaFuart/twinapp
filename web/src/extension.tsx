@@ -12,7 +12,7 @@ type Link = {
 };
 type Account = { email: string; csrf_token: string };
 const settingsUrl = "/#/settings";
-const archiveUrl = "/downloads/ukrytie-chromium.zip";
+const archiveUrl = "/downloads/twin-chromium.zip";
 
 export function ExtensionConnect() {
   const [code] = useState(
@@ -23,7 +23,7 @@ export function ExtensionConnect() {
   const [submitting, setSubmitting] = useState(false);
   const [done, setDone] = useState(false);
   const [error, setError] = useState("");
-  const [authTitle, setAuthTitle] = useState("Вход в Укрытие");
+  const [authTitle, setAuthTitle] = useState("Вход в Твин");
   const validCode = /^[a-zA-Z0-9-]{6,32}$/.test(code);
 
   async function loadAccount() {
@@ -85,7 +85,7 @@ export function ExtensionConnect() {
           <>
             <h1>Подключение расширения</h1>
             <p>
-              Откройте «Укрытие для Chromium» на панели браузера и начните
+              Откройте «Твин для Chromium» на панели браузера и начните
               подключение из него.
             </p>
             <a className="btn secondary" href={settingsUrl}>
@@ -106,7 +106,7 @@ export function ExtensionConnect() {
           </>
         ) : (
           <>
-            <h1>Подключить Укрытие для Chromium?</h1>
+            <h1>Подключить Твин для Chromium?</h1>
             <p className="connect-account">
               <ShieldCheck size={17} /> {account.email}
             </p>
@@ -225,7 +225,7 @@ export function ExtensionSettings({
                 Выберите папку с <code>manifest.json</code>.
               </li>
               <li>
-                Откройте «Укрытие» на панели расширений. Начните подключение и
+                Откройте «Твин» на панели расширений. Начните подключение и
                 сверьте код в кабинете.
               </li>
             </ol>

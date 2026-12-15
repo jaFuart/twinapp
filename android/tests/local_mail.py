@@ -145,10 +145,10 @@ def configure_wifi(phone, url):
     deep_link = "ukrytie://connect?url=" + quote(bad_url, safe="")
     phone.run("shell", "am", "start", "-W", "-a", "android.intent.action.VIEW", "-d", deep_link, "-p", APP)
     phone.find(lambda n: n["text"] == bad_url and n["class"] == "android.widget.EditText", "pairing-link preview")
-    assert not has_text(phone.nodes(), "Вход в Укрытие")
+    assert not has_text(phone.nodes(), "Вход в Твин")
     phone.click("Подключиться по Wi-Fi")
     phone.find(lambda n: n["text"].startswith("Не удалось подтвердить сертификат сервера."), "certificate mismatch")
-    assert not has_text(phone.nodes(), "Вход в Укрытие")
+    assert not has_text(phone.nodes(), "Вход в Твин")
 
     field = phone.find(lambda n: n["text"] == bad_url and n["class"] == "android.widget.EditText", "server field")
     phone.tap(field)
@@ -156,18 +156,18 @@ def configure_wifi(phone, url):
     phone.run("shell", "input", "text", url)
     phone.find(lambda n: n["text"] == url, "correct LAN address and fingerprint")
     phone.click("Подключиться по Wi-Fi")
-    phone.find(lambda n: n["text"] == "Вход в Укрытие", "confirmed Wi-Fi connection")
+    phone.find(lambda n: n["text"] == "Вход в Твин", "confirmed Wi-Fi connection")
     phone.find(lambda n: n["text"] == origin, "connected LAN origin")
     phone.run("shell", "am", "force-stop", APP)
     phone.run("shell", "am", "start", "-W", "-n", APP + "/.MainActivity")
-    phone.find(lambda n: n["text"] == "Вход в Укрытие", "login after restart")
+    phone.find(lambda n: n["text"] == "Вход в Твин", "login after restart")
     phone.find(lambda n: n["text"] == origin, "saved LAN origin after restart")
     assert not phone.run("reverse", "--list").strip()
     print("PASS untrusted certificate rejected before login; pinned Wi-Fi host retained across restart", flush=True)
 
 
 def check_mail(phone, mfa):
-    phone.find(lambda n: n["text"] == "Вход в Укрытие", "login")
+    phone.find(lambda n: n["text"] == "Вход в Твин", "login")
     http = build_opener(ProxyHandler({}), HTTPCookieProcessor(CookieJar()))
     email, password = new_account(http)
     second_factor = enable_test_mfa(http, email, password) if mfa else None
@@ -182,7 +182,7 @@ def check_mail(phone, mfa):
     phone.find(lambda n: n["class"] == "android.widget.EditText", "new address")
     phone.input_fields([label, "shop.localhost"])
     phone.click("Создать адрес")
-    alias = phone.find(lambda n: re.fullmatch(r"[a-z2-7]{16}@alias\.ukrytie\.test", n["text"]), "issued alias")["text"]
+    alias = phone.find(lambda n: re.fullmatch(r"[a-z2-7]{16}@alias\.twin\.test", n["text"]), "issued alias")["text"]
     phone.click("Назад")
     phone.click(label)
     phone.click("Скопировать адрес")
@@ -205,7 +205,7 @@ def check_mail(phone, mfa):
     assert "Регистрация подтверждена" in shop_form(http, "/confirm", {"code": copied["text"]})
     phone.click("Назад")
     phone.click("Выйти")
-    phone.find(lambda n: n["text"] == "Вход в Укрытие", "signed out")
+    phone.find(lambda n: n["text"] == "Вход в Твин", "signed out")
     print("PASS Android login, create an alias, open its mail, copy the SMTP code and confirm at the shop")
 
 
@@ -224,7 +224,7 @@ def run(adb, serial, mfa, wifi):
         assert any(line.split()[1:] == ["tcp:8080", "tcp:8080"] for line in existing), "Device port 8080 is in use."
     try:
         phone.run("shell", "am", "start", "-W", "-n", APP + "/.MainActivity")
-        if has_text(phone.nodes(), "Вход в Укрытие"):
+        if has_text(phone.nodes(), "Вход в Твин"):
             phone.click("Изменить подключение")
         phone.click("Подключиться по USB")
         check_mail(phone, mfa)

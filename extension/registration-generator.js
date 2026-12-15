@@ -78,13 +78,13 @@ function registrationPanel(request, run, unlinked, openEmail, vaultPrompt) {
       note.textContent = result.reason || result.message || "Обновите форму, чтобы проверить возможность регистрации.";
       field("refresh").hidden = false;
     } else if (state === "locked") {
-      note.textContent = "Разблокируйте Укрытие, чтобы сохранить адрес и пароль для этого сайта.";
+      note.textContent = "Разблокируйте Твин, чтобы сохранить адрес и пароль для этого сайта.";
       field("auth").hidden = false;
     } else if (state === "filled") {
       note.textContent = "Адрес и пароль сохранены в одной карточке.";
       feedback.textContent = "Поля заполнены. Завершите регистрацию на сайте.";
       if (result.mailCodeAvailable === true) {
-        feedback.textContent = "Поля заполнены. Отправьте форму и откройте Укрытие на шаге подтверждения почты.";
+        feedback.textContent = "Поля заполнены. Отправьте форму и откройте Твин на шаге подтверждения почты.";
       } else if (result.mailCodeAvailable === false) {
         feedback.textContent = "Поля заполнены. Подстановка кода пока недоступна. До отправки формы можно снова открыть расширение и нажать «Заполнить из карточки».";
       }
@@ -100,8 +100,8 @@ function registrationPanel(request, run, unlinked, openEmail, vaultPrompt) {
         note.textContent = "Требования к длине на сайте несовместимы с диапазоном генератора от 16 до 64 символов.";
         field("refresh").hidden = false;
       } else {
-        note.textContent = state === "new" ? "Укрытие создаст адрес и сохранит пароль в той же карточке. Она займёт одно место по тарифу."
-          : "Укрытие сохранит пароль в карточке этого адреса.";
+        note.textContent = state === "new" ? "Твин создаст адрес и сохранит пароль в той же карточке. Она займёт одно место по тарифу."
+          : "Твин сохранит пароль в карточке этого адреса.";
         field("generator").hidden = false;
         length.min = String(minimum);
         length.max = String(maximum);

@@ -64,9 +64,9 @@ abstract class AutofillVaultActivity extends Activity {
         if (api != null) { list(); return; }
         api = FillAccount.paired(this);
         if (api == null) {
-            screen("Подключите Укрытие по Wi-Fi");
-            note("Подключитесь к серверу в Укрытии, затем вернитесь к форме входа.");
-            button("Открыть Укрытие", true, this::openApp);
+            screen("Подключите Твин к серверу");
+            note("Подключитесь к серверу в Твине, затем вернитесь к форме входа.");
+            button("Открыть Твин", true, this::openApp);
         } else login("");
     }
 
@@ -76,10 +76,10 @@ abstract class AutofillVaultActivity extends Activity {
     }
 
     private void login(String message) {
-        screen("Вход в Укрытие");
+        screen("Вход в Твин");
         LinearLayout panel = ui.panel();
         EditText email = ui.input(panel, "Почта аккаунта", "", InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS);
-        EditText password = ui.input(panel, "Пароль Укрытия", "", InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD);
+        EditText password = ui.input(panel, "Пароль Твина", "", InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD);
         email.setFilters(new InputFilter[] { new InputFilter.LengthFilter(254) });
         password.setFilters(new InputFilter[] { new InputFilter.LengthFilter(1024) });
         button("Войти", true, () -> {

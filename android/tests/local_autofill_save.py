@@ -173,7 +173,7 @@ def run(adb, serial, wifi, origin, target):
         phone.run("shell", "am", "start", "-W", "-a", "android.intent.action.VIEW",
                   "-d", "ukrytie://connect?url=" + quote(wifi, safe=""), "-p", APP)
         click(phone, "Подключиться по Wi-Fi")
-        phone.find(lambda n: n["text"] == "Вход в Укрытие", "paired owner login")
+        phone.find(lambda n: n["text"] == "Вход в Твин", "paired owner login")
         phone.input_fields([email, password])
         click(phone, "Войти")
         phone.find(lambda n: n["text"] == "Выключить автозаполнение", "enabled system service")

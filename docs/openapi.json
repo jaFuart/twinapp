@@ -1,10 +1,62 @@
 {
   "openapi": "3.1.0",
   "info": {
-    "title": "Укрытие",
+    "title": "Твин",
     "version": "0.1.0"
   },
   "paths": {
+    "/api/v1/auth/methods": {
+      "get": {
+        "summary": "Methods",
+        "operationId": "methods_api_v1_auth_methods_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/auth/invitation": {
+      "post": {
+        "summary": "Accept Invitation",
+        "operationId": "accept_invitation_api_v1_auth_invitation_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AcceptInvitation"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/auth/register": {
       "post": {
         "summary": "Register",
@@ -4263,6 +4315,34 @@
           "reason"
         ],
         "title": "AbuseAction"
+      },
+      "AcceptInvitation": {
+        "properties": {
+          "token": {
+            "type": "string",
+            "maxLength": 256,
+            "minLength": 1,
+            "title": "Token"
+          },
+          "password": {
+            "type": "string",
+            "maxLength": 1024,
+            "minLength": 12,
+            "title": "Password"
+          },
+          "adult_consent": {
+            "type": "boolean",
+            "title": "Adult Consent"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "token",
+          "password",
+          "adult_consent"
+        ],
+        "title": "AcceptInvitation"
       },
       "Action": {
         "properties": {

@@ -15,7 +15,7 @@ struct AccessScreen: View {
                     BrandMark()
                     Text(title).font(.title.bold()).accessibilityAddTraits(.isHeader)
                     if account.stage == .pairing {
-                        Text("Подключите iPhone к той же сети Wi-Fi, что и компьютер с «Укрытием».")
+                        Text("Используйте Твин через интернет или выберите свой локальный сервер.")
                             .foregroundStyle(.secondary)
                     } else if let server = account.pairing {
                         Label(server.origin, systemImage: "lock.fill")
@@ -28,6 +28,9 @@ struct AccessScreen: View {
 
             switch account.stage {
             case .pairing:
+                submit("Подключиться к twinapp.ru", id: "pair.public", enabled: true) {
+                    account.connect(to: .publicServer)
+                }
                 Section {
                     TextField("https://…#…", text: $account.input, axis: .vertical)
                         .lineLimit(2...5)
@@ -44,8 +47,8 @@ struct AccessScreen: View {
                             .accessibilityValue(Text(verbatim: candidate.origin))
                             .accessibilityIdentifier("pair.preview")
                     }
-                } header: { Text("Строка подключения") }
-                  footer: { Text("Вставьте строку с компьютера или отсканируйте QR-код обычной камерой iPhone.") }
+                } header: { Text("Локальный сервер") }
+                  footer: { Text("В одной сети Wi-Fi с компьютером вставьте строку подключения или откройте QR-код камерой iPhone.") }
                 submit("Подключиться по Wi-Fi", id: "pair.connect", enabled: !account.input.isEmpty) {
                     account.connect()
                 }
@@ -78,7 +81,7 @@ struct AccessScreen: View {
             }
             if let error = account.errorText { ErrorRow(text: error) }
         }
-        .navigationTitle("Укрытие")
+        .navigationTitle("Твин")
         .navigationBarTitleDisplayMode(.inline)
         .scrollDismissesKeyboard(.interactively)
         .onChange(of: account.stage) { _ in password = ""; code = ""; field = nil }
@@ -87,9 +90,9 @@ struct AccessScreen: View {
 
     private var title: String {
         switch account.stage {
-        case .pairing: return "Подключение по Wi-Fi"
+        case .pairing: return "Подключение"
         case .mfa: return "Подтверждение входа"
-        default: return "Вход в Укрытие"
+        default: return "Вход в Твин"
         }
     }
 

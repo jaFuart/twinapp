@@ -320,9 +320,9 @@ export function VaultAccess({
     >
       {account ? (
         <>
-          <h3>Подтвердите вход в Укрытие</h3>
+          <h3>Подтвердите вход в Твин</h3>
           <label>
-            Пароль от Укрытия
+            Пароль от Твина
             <input
               required
               autoComplete="current-password"

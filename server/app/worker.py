@@ -37,14 +37,14 @@ def build_payload(db, delivery):
     if delivery.kind == "help":
         if now() - delivery.created_at > DAY or personal(user, "forwarding") != recipient or not user.verified_at:
             return None
-        message["From"] = Address("Укрытие", "service", NOTIFY_DOMAIN)
+        message["From"] = Address("Твин", "service", NOTIFY_DOMAIN)
         message["Auto-Submitted"] = "auto-replied"
         subject = "Как ответить от псевдонима"
         body = f"Откройте {PUBLIC_URL} и выберите письмо во Входящих. Ответ из кабинета уйдёт с вашего псевдонима."
     elif delivery.kind == "service":
         if not delivery.subject or not delivery.body_text or now() - delivery.created_at > DAY:
             return None
-        message["From"] = Address("Укрытие", "service", NOTIFY_DOMAIN)
+        message["From"] = Address("Твин", "service", NOTIFY_DOMAIN)
         message["Auto-Submitted"] = "auto-generated"
         subject = open_seal(delivery.subject, f"delivery:{delivery.id}:subject")
         body = open_seal(delivery.body_text, f"delivery:{delivery.id}:body_text")
@@ -75,9 +75,9 @@ def build_payload(db, delivery):
             if (item.state != "inbox" or not identity.forwarding_enabled or personal(user, "forwarding") != recipient
                     or blocked(db, identity.id, mvalue(item, "sender"))):
                 return None
-            message["From"] = Address("Почта через Укрытие", "forward", NOTIFY_DOMAIN)
+            message["From"] = Address("Почта через Твин", "forward", NOTIFY_DOMAIN)
             message["Reply-To"] = f"reply-help@{NOTIFY_DOMAIN}"
-            message["X-Ukrytie-Loop"] = "1"
+            message["X-Twin-Loop"] = "1"
             message["Auto-Submitted"] = "auto-generated"
             body = (f"Ответить безопасно в кабинете: {PUBLIC_URL.rstrip('/')}/?conversation={item.conversation_id}\n"
                     f"Отправитель: {mvalue(item, 'sender')}\nВаш псевдоним: {identity.address}\n\n{body}")

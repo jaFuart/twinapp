@@ -1,4 +1,4 @@
-"""Encrypted snapshots and offline restore drills for the local Ukrytie development stack."""
+"""Encrypted snapshots and offline restore drills for the local Twin development stack."""
 
 import argparse
 import base64
@@ -313,7 +313,7 @@ def drill(args):
 
 
 def main():
-    parser = argparse.ArgumentParser(description="Снимки и изолированные восстановления стенда Укрытия")
+    parser = argparse.ArgumentParser(description="Снимки и изолированные восстановления стенда Твина")
     subs = parser.add_subparsers(dest="action", required=True)
     key = subs.add_parser("init-key", help="Создать независимый ключ шифрования резервных копий")
     key.add_argument("--out", type=Path, required=True)

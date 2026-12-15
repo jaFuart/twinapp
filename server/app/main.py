@@ -12,7 +12,7 @@ from .core import PRODUCTION, PUBLIC_URL
 from .db import SessionLocal
 from .schema_version import HEAD
 
-app = FastAPI(title="Укрытие", version="0.1.0", docs_url=None if PRODUCTION else "/api/docs",
+app = FastAPI(title="Твин", version="0.1.0", docs_url=None if PRODUCTION else "/api/docs",
               redoc_url=None, openapi_url=None if PRODUCTION else "/api/openapi.json")
 for group in (auth, routes, billing, phone, dataops, admin, extension, extension_credentials, registration_code, mobile_autofill, mobile_notifications, password_import, sharing, vault):
     app.include_router(group.router, prefix="/api/v1")

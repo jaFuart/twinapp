@@ -60,7 +60,7 @@ def vault(page, dialog, password):
     sent = []
     page.on("request", lambda request: sent.append(request.post_data or ""))
     dialog.get_by_role("button", name="Вход", exact=True).click()
-    unlock = dialog.get_by_label("Пароль от Укрытия")
+    unlock = dialog.get_by_label("Пароль от Твина")
     add_data = dialog.get_by_role("button", name="Добавить данные")
     create = dialog.get_by_role("button", name="Создать ключ", exact=True)
     expect(unlock.or_(create)).to_be_visible()

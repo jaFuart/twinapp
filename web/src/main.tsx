@@ -107,19 +107,17 @@ const hashPage = (): Page => {
 const tokenLink = () => {
   const params = new URLSearchParams(location.search),
     action = params.get("action") || "",
-    token =
-      new URLSearchParams(location.hash.slice(1)).get("token") ||
-      params.get("token") ||
-      "";
+    token = new URLSearchParams(location.hash.slice(1)).get("token") ||
+      (action === "invitation" ? "" : params.get("token")) || "";
   return token &&
-    ["verify-email", "reset", "forwarding", "email-change"].includes(action)
+    ["verify-email", "reset", "forwarding", "email-change", "invitation"].includes(action)
     ? { kind: "auth" as const, mode: action as AuthMode, token }
     : null;
 };
 function Dashboard() {
   const [page, setPage] = useState<Page>(hashPage),
     [overlay, setOverlay] = useState<Overlay | null>(tokenLink),
-    [authTitle, setAuthTitle] = useState("Вход в Укрытие"),
+    [authTitle, setAuthTitle] = useState("Вход в Твин"),
     [mobile, showMobile] = useState(false),
     [space, setSpace] = useState<Space>(localSpace),
     [demo, isDemo] = useState(true),
@@ -168,7 +166,7 @@ function Dashboard() {
   }
   const login = () => {
     helpDemo(false);
-    setAuthTitle("Вход в Укрытие");
+    setAuthTitle("Вход в Твин");
     setOverlay({ kind: "auth", mode: "login" });
   };
   async function loadAccount() {
@@ -290,7 +288,8 @@ function Dashboard() {
       if (
         e instanceof ApiError &&
         e.status === 401 &&
-        (conversation.current ||
+        ((!firstLink.current && location.origin === "https://twinapp.ru") ||
+          conversation.current ||
           requestedAlias.current ||
           ["email-change", "forwarding"].includes(
             firstLink.current?.mode || "",
@@ -305,6 +304,9 @@ function Dashboard() {
     }
   }
   useEffect(() => {
+    if (firstLink.current?.mode === "invitation") {
+      history.replaceState(null, "", location.pathname);
+    }
     start();
     const onHash = () => {
       if (!location.hash.startsWith("#/")) return;
@@ -494,7 +496,7 @@ function Dashboard() {
       case "import":
         return "Импорт из Chrome";
       case "guide":
-        return "Как работает Укрытие";
+        return "Как работает Твин";
       case "contact":
         return "Настройки контакта";
       case "letter":
@@ -520,7 +522,7 @@ function Dashboard() {
       )}
       <aside className={"sidebar " + (mobile ? "visible" : "")}>
         <div className="brand-row">
-          <button onClick={() => go("overview")} aria-label="Укрытие — обзор">
+          <button onClick={() => go("overview")} aria-label="Твин — обзор">
             <Logo />
           </button>
           <button
@@ -938,7 +940,7 @@ function Dashboard() {
                 <button
                   className="btn primary"
                   onClick={() => {
-                    setAuthTitle("Вход в Укрытие");
+                    setAuthTitle("Вход в Твин");
                     setOverlay({ kind: "auth", mode: "login", afterLogin: "import" });
                   }}
                 >

@@ -6,7 +6,7 @@ from time import time_ns
 from sqlalchemy import func, select, update
 
 from .billing import current_plan, quota_period
-from .core import ALIAS_DOMAIN, digest, fail, now, open_seal, seal, uid
+from .core import ALIAS_DOMAIN, digest, fail, now, open_seal, outbound_paused, seal, uid
 from .mail_mime import MAX_MIME, canonical_address, parse_mime
 from .mail_models import MailForwardMarker, MailHelpThrottle, MailReceipt, MailReference, MailReplyRequest, MailSpool
 from .models import Block, Delivery, Identity, Message, User
@@ -19,10 +19,6 @@ class SMTPRefusal(Exception):
     def __init__(self, response):
         self.response = response
         super().__init__(response)
-
-
-def outbound_paused():
-    return os.getenv("UKRYTIE_PAUSE_OUTBOUND", "0") == "1"
 
 
 def lock_user(db, user_id):

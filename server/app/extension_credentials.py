@@ -256,7 +256,7 @@ def save_registration(db, owner, body, registration, *, label, host="", origin=N
             status = "saved"
     if address_bounds is not None and not address_bounds[0] <= len(contact.address) <= address_bounds[1]:
         db.rollback()
-        fail(422, "ADDRESS_LENGTH_UNSUPPORTED", "Длина адреса Укрытия не подходит для поля регистрации")
+        fail(422, "ADDRESS_LENGTH_UNSUPPORTED", "Длина адреса Твина не подходит для поля регистрации")
     if origin is not None and (contact.extension_site != origin or contact.login_origin != origin):
         contact.extension_site = contact.login_origin = origin
         if existing:

@@ -54,7 +54,7 @@ abstract class FormFillActivity extends AutofillVaultActivity {
         }
         if (handlesRegistration() && form.incompleteSubmission)
             note("Браузер передал неполные сведения об отправке формы. Продолжайте только на знакомой странице регистрации.");
-        note(handlesRegistration() ? "Сверьте адрес страницы регистрации. После подтверждения Укрытие заполнит адрес и оба поля пароля."
+        note(handlesRegistration() ? "Сверьте адрес страницы регистрации. После подтверждения Твин заполнит адрес и оба поля пароля."
                 : "Разрешить передачу пароля форме на любом HTTPS-порту этого домена только сейчас?");
         LinearLayout panel = ui.panel();
         EditText url = ui.input(panel, "Адрес открытого сайта", "https://" + form.webHost,

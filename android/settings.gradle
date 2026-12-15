@@ -14,5 +14,5 @@ dependencyResolutionManagement {
     }
 }
 
-rootProject.name = 'Ukrytie'
+rootProject.name = 'Twin'
 include ':app'

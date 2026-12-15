@@ -129,7 +129,7 @@ with sync_playwright() as pw:
     dlg.get_by_label("Подтвердите пароль").fill(password)
     with page.expect_download() as downloading:
         dlg.get_by_role("button",name="Подтвердить",exact=True).click()
-    assert downloading.value.suggested_filename=="ukrytie-export.zip"
+    assert downloading.value.suggested_filename=="twin-export.zip"
     dlg.get_by_role("button",name="Готово",exact=True).click()
     page.get_by_role("button",name="Выйти из аккаунта",exact=True).click()
     expect(page.get_by_role("button",name="Деморежим")).to_be_visible()

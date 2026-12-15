@@ -27,7 +27,7 @@ def bearer(token):
 
 
 def sign_in(email):
-    client = TestClient(app, base_url=PUBLIC_URL, headers={"Origin": PUBLIC_URL, "User-Agent": "Ukrytie-Android/1"})
+    client = TestClient(app, base_url=PUBLIC_URL, headers={"Origin": PUBLIC_URL, "User-Agent": "Twin-Android/1"})
     login = client.post(API + "/auth/login", json={"email": email, "password": PASSWORD})
     login.raise_for_status()
     client.headers["X-CSRF-Token"] = login.json()["csrf_token"]

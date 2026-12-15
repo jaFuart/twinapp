@@ -47,12 +47,21 @@ extension Color {
 
 struct BrandMark: View {
     var body: some View {
-        Image(systemName: "shield.lefthalf.filled")
-            .font(.system(size: 32, weight: .semibold))
-            .foregroundStyle(Color.shelterAccent)
-            .padding(14)
-            .background(Color.shelterAccent.opacity(0.12), in: RoundedRectangle(cornerRadius: 18))
-            .accessibilityHidden(true)
+        ZStack {
+            RoundedRectangle(cornerRadius: 17)
+                .fill(LinearGradient(colors: [Color(red: 0.57, green: 0.45, blue: 0.93),
+                                               Color(red: 0.40, green: 0.28, blue: 0.82),
+                                               Color(red: 0.34, green: 0.21, blue: 0.69)],
+                                     startPoint: .topLeading, endPoint: .bottomTrailing))
+            RoundedRectangle(cornerRadius: 10, style: .circular)
+                .stroke(Color(red: 0.81, green: 0.77, blue: 1), lineWidth: 5)
+                .frame(width: 24, height: 28).offset(x: -7)
+            RoundedRectangle(cornerRadius: 10, style: .circular)
+                .stroke(.white, lineWidth: 5)
+                .frame(width: 24, height: 28).offset(x: 7)
+        }
+        .frame(width: 64, height: 64)
+        .accessibilityHidden(true)
     }
 }
 
@@ -75,15 +84,15 @@ final class AppAccount: ObservableObject {
 
     init() {
         if let saved = UserDefaults.standard.string(forKey: Self.pairingKey),
-           let previouslyVerified = try? Pairing(saved) {
+           let previouslyVerified = try? Pairing.restore(saved) {
             pairing = previouslyVerified
-            input = previouslyVerified.savedValue
+            input = previouslyVerified == .publicServer ? "" : previouslyVerified.savedValue
             stage = .login
         }
     }
 
     func openPairingLink(_ url: URL) {
-        guard url.scheme?.lowercased() == "ukrytie" else { return }
+        guard let scheme = url.scheme?.lowercased(), ["twinapp", "ukrytie"].contains(scheme) else { return }
         guard stage != .vault else { needsSignOut = true; return }
         do {
             guard let link = URLComponents(url: url, resolvingAgainstBaseURL: false),
@@ -106,7 +115,7 @@ final class AppAccount: ObservableObject {
         resetOperation()
         discardClient()
         challenge = nil
-        input = pairing?.savedValue ?? ""
+        input = pairing == .publicServer ? "" : (pairing?.savedValue ?? "")
         errorText = nil
         stage = .pairing
     }
@@ -122,9 +131,12 @@ final class AppAccount: ObservableObject {
 
     func connect() {
         guard stage == .pairing, !busy else { return }
-        let target: Pairing
-        do { target = try Pairing(input.trimmingCharacters(in: .whitespacesAndNewlines)) }
+        do { connect(to: try Pairing(input)) }
         catch { errorText = error.localizedDescription; return }
+    }
+
+    func connect(to target: Pairing) {
+        guard stage == .pairing, !busy else { return }
         let candidate = APIClient(pairing: target)
         perform { id in
             do { try await candidate.checkConnection() }
@@ -132,7 +144,7 @@ final class AppAccount: ObservableObject {
             await candidate.close()
             guard self.operationID == id else { return }
             self.pairing = target
-            self.input = target.savedValue
+            self.input = target == .publicServer ? "" : target.savedValue
             UserDefaults.standard.set(target.savedValue, forKey: Self.pairingKey)
             self.stage = .login
         }

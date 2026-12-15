@@ -13,9 +13,9 @@ public final class FillPickerActivity extends FormFillActivity {
             JSONArray items = page.optJSONArray("items");
             if (items == null || items.length() == 0) {
                 note(ticket.form.webHost == null
-                        ? "Для этого приложения нет карточек. Откройте карточку в Укрытии и выберите «Приложения для входа»."
+                        ? "Для этого приложения нет карточек. Откройте карточку в Твине и выберите «Приложения для входа»."
                         : "Для этого адреса сайта нет активной карточки с логином и паролем.");
-                if (ticket.form.webHost == null) button("Открыть Укрытие", false, this::openApp);
+                if (ticket.form.webHost == null) button("Открыть Твин", false, this::openApp);
                 button("Закрыть", false, this::finish);
                 return;
             }

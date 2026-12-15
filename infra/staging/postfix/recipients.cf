@@ -2,4 +2,4 @@ hosts = db
 dbname = ukrytie
 user = stage_mail_lookup
 password = local-lookup-only
-query = SELECT 1 WHERE lower('%s') = 'reply-help@notify.alias.ukrytie.test' OR EXISTS (SELECT 1 FROM identities i JOIN users u ON u.id = i.user_id WHERE i.address = lower('%s') AND i.state = 'active' AND u.status = 'active' AND u.verified_at IS NOT NULL)
+query = SELECT 1 WHERE lower('%s') = 'reply-help@notify.alias.twin.test' OR EXISTS (SELECT 1 FROM identities i JOIN users u ON u.id = i.user_id WHERE i.address = lower('%s') AND i.state = 'active' AND u.status = 'active' AND u.verified_at IS NOT NULL)

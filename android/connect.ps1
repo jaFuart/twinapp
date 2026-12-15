@@ -16,7 +16,7 @@ if (-not $AdbPath -or -not (Test-Path -LiteralPath $AdbPath -PathType Leaf)) {
 }
 if ($Apk) { $Apk = (Resolve-Path -LiteralPath $Apk).Path }
 $health = Invoke-RestMethod -Uri 'http://localhost:8080/api/v1/health/ready' -TimeoutSec 5
-if (-not $health.ok) { throw 'Start the local Ukrytie server on port 8080.' }
+if (-not $health.ok) { throw 'Start the local Twin server on port 8080.' }
 $listing = & $AdbPath devices
 if ($LASTEXITCODE -ne 0) { throw 'ADB could not list devices.' }
 $online = @(foreach ($line in $listing) {
@@ -38,4 +38,4 @@ $launch = & $AdbPath -s $Device shell am start -W -n ru.ukrytie.mobile/.MainActi
 if ($LASTEXITCODE -ne 0 -or -not ($launch -match '^Status: ok\s*$')) {
     throw 'The app could not start. If this is the first run, supply -Apk.'
 }
-Write-Output 'Ukrytie is running. Keep the USB connection active while using the local server.'
+Write-Output 'Twin is running. Keep the USB connection active while using the local server.'

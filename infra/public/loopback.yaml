@@ -1,0 +1,6 @@
+# Validate TLS, the mail filters and the API before opening the public listeners.
+services:
+  web:
+    ports: !override ["127.0.0.1:8443:443"]
+  mx:
+    ports: !override ["127.0.0.1:2525:25"]

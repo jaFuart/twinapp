@@ -29,7 +29,7 @@ final class VaultPrompt extends BiometricPrompt.AuthenticationCallback {
                 .setTitle(setup ? "Включить биометрию" : "Открыть хранилище")
                 .setDescription(setup
                         ? "Сохранить зашифрованную копию ключа на этом телефоне. Доступ получат все, чья биометрия добавлена в Android."
-                        : "Хранилище Укрытия откроется на 10 минут.")
+                        : "Хранилище Твина откроется на 10 минут.")
                 .setAllowedAuthenticators(BiometricManager.Authenticators.BIOMETRIC_STRONG)
                 .setConfirmationRequired(true)
                 .setNegativeButton("Отмена", ui, (dialog, which) -> dismiss(""))

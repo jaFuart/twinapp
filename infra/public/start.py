@@ -17,12 +17,14 @@ def main():
     owner = pwd.getpwnam("ukrytie")
     os.environ["UKRYTIE_MASTER_KEY"] = secret("master_key")
     os.environ["UKRYTIE_DATABASE_URL"] = "postgresql+psycopg://ukrytie:" + quote(secret("db_application"), safe="") + "@db:5432/ukrytie"
-    if sys.argv[1:] == ["python", "-m", "app.worker"]:
-        if os.environ.get("UKRYTIE_SMTP_PROVIDER_APPROVED") != "1":
-            os.environ["UKRYTIE_PAUSE_OUTBOUND"] = "1"
-        else:
-            os.environ["UKRYTIE_SMTP_USERNAME"] = secret("smtp_username")
-            os.environ["UKRYTIE_SMTP_PASSWORD"] = secret("smtp_password")
+    if os.environ.get("UKRYTIE_SMTP_PROVIDER_APPROVED") != "1":
+        os.environ["UKRYTIE_PAUSE_OUTBOUND"] = "1"
+    elif sys.argv[1:] == ["python", "-m", "app.worker"] and os.getenv("UKRYTIE_PAUSE_OUTBOUND") != "1":
+        host, port = os.getenv("UKRYTIE_SMTP_HOST"), os.getenv("UKRYTIE_SMTP_PORT")
+        if not host or not port or os.getenv("UKRYTIE_SMTP_ALLOWED_ENDPOINT") != f"{host}:{port}":
+            raise SystemExit("Проверьте параметры SMTP и разрешённый адрес отправки.")
+        os.environ["UKRYTIE_SMTP_USERNAME"] = secret("smtp_username")
+        os.environ["UKRYTIE_SMTP_PASSWORD"] = secret("smtp_password")
     ledger = Path(os.environ["UKRYTIE_DELETION_LEDGER"])
     ledger.mkdir(exist_ok=True, mode=0o700)
     os.chown(ledger, owner.pw_uid, owner.pw_gid)

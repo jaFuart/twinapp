@@ -44,22 +44,22 @@ jobs:
           cd "$RUNNER_TEMP"
           mkdir Payload
           ditto "$app" Payload/Ukrytie.app
-          zip -qry Ukrytie-unsigned.ipa Payload
-          unzip -tq Ukrytie-unsigned.ipa
-          shasum -a 256 Ukrytie-unsigned.ipa | tee Ukrytie-unsigned.ipa.sha256
-          cat Ukrytie-unsigned.ipa.sha256 >> "$GITHUB_STEP_SUMMARY"
+          zip -qry Twin-unsigned.ipa Payload
+          unzip -tq Twin-unsigned.ipa
+          shasum -a 256 Twin-unsigned.ipa | tee Twin-unsigned.ipa.sha256
+          cat Twin-unsigned.ipa.sha256 >> "$GITHUB_STEP_SUMMARY"
       - name: Save unsigned IPA in a private draft
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           cd "$RUNNER_TEMP"
           tag="ios-local-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
-          gh release create "$tag" Ukrytie-unsigned.ipa Ukrytie-unsigned.ipa.sha256 \
+          gh release create "$tag" Twin-unsigned.ipa Twin-unsigned.ipa.sha256 \
             --repo "$GITHUB_REPOSITORY" --draft --target "$GITHUB_SHA" \
             --title "iPhone · local signing · build $GITHUB_RUN_NUMBER" \
             --notes "Sign this IPA locally before installation. See docs/ios.md."
           gh release view "$tag" --repo "$GITHUB_REPOSITORY" --json isDraft,assets,url > draft.json
-          jq -e '.isDraft and ([.assets[].name] | contains(["Ukrytie-unsigned.ipa","Ukrytie-unsigned.ipa.sha256"]))' draft.json
+          jq -e '.isDraft and ([.assets[].name] | contains(["Twin-unsigned.ipa","Twin-unsigned.ipa.sha256"]))' draft.json
           jq -r '.url' draft.json >> "$GITHUB_STEP_SUMMARY"
 
   sign:
@@ -81,7 +81,7 @@ jobs:
       - name: Upload signed IPA
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
         with:
-          name: Ukrytie-iPhone
-          path: ${{ runner.temp }}/ukrytie-device/Ukrytie.ipa
+          name: Twin-iPhone
+          path: ${{ runner.temp }}/ukrytie-device/Twin.ipa
           if-no-files-found: error
           retention-days: 7

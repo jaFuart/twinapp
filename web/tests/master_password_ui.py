@@ -34,7 +34,7 @@ def settings(page, password):
     page.goto(CABINET + "/#/settings")
     page.get_by_role("button", name="Ключ хранилища", exact=True).click()
     panel = page.get_by_role("dialog")
-    auth = panel.get_by_label("Пароль от Укрытия")
+    auth = panel.get_by_label("Пароль от Твина")
     expect(auth.or_(panel.get_by_role("button", name="Разблокировать", exact=True))
            .or_(panel.get_by_role("button", name="Заблокировать", exact=True))).to_be_visible()
     if auth.is_visible():

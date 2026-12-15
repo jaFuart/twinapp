@@ -16,7 +16,7 @@ from threading import Lock
 from urllib.parse import parse_qs
 
 ORIGIN = "http://shop.localhost:8091"
-ALIAS = re.compile(r"[a-z2-7]{16}@alias\.ukrytie\.test", re.ASCII)
+ALIAS = re.compile(r"[a-z2-7]{16}@alias\.twin\.test", re.ASCII)
 STYLE = """
 *{box-sizing:border-box}body{margin:0;background:#f4f3f7;color:#292633;font:16px/1.5 system-ui,sans-serif}
 main{width:min(440px,calc(100% - 32px));margin:8vh auto;padding:26px;border:1px solid #e1dce9;border-radius:16px;background:white}
@@ -30,7 +30,7 @@ NAV = ('<nav aria-label="Учебный магазин"><a href="/register">Ре
        '<a href="/login">Вход по email</a><a href="/login/password">Вход с паролем</a></nav>')
 # Unnamed controls participate in browser validation but their values never enter the request.
 PASSWORD_FORM = ('<h1>Вход с паролем</h1><p>Введите учебные логин и пароль или заполните их из карточки. '
-                 'Чтобы сохранить введённые данные в Укрытии, выберите «Запомнить этот вход».</p><form action="/login/password" method="post">'
+                 'Чтобы сохранить введённые данные в Твине, выберите «Запомнить этот вход».</p><form action="/login/password" method="post">'
                  '<label for="login">Логин</label><input id="login" type="text" autocomplete="username" required>'
                  '<label for="site-password">Пароль сайта</label>'
                  '<input id="site-password" type="password" autocomplete="current-password" required>'
@@ -46,7 +46,7 @@ first.addEventListener("input", checkMatch);
 again.addEventListener("input", checkMatch);
 """
 CHECK_HASH = base64.b64encode(hashlib.sha256(CHECK_PASSWORDS.encode("utf-8")).digest()).decode("ascii")
-REGISTER_PASSWORD = ('<h1>Регистрация с паролем</h1><p>Откройте Укрытие на панели браузера, '
+REGISTER_PASSWORD = ('<h1>Регистрация с паролем</h1><p>Откройте Твин на панели браузера, '
                      'чтобы создать адрес и сгенерировать пароль для магазина.</p>'
                      '<form action="/register" method="post"><label for="email">Электронная почта</label>'
                      '<input id="email" name="email" type="email" autocomplete="email" required>'
@@ -104,7 +104,7 @@ def check_code(handle, code):
 def form(login=False):
     heading = "Вход в учебный магазин" if login else "Регистрация в учебном магазине"
     help_text = ("Проверьте, какой адрес подставило расширение для этого сайта."
-                 if login else "Создайте адрес рядом с полем и получите письмо в кабинете Укрытия.")
+                 if login else "Создайте адрес рядом с полем и получите письмо в кабинете Твина.")
     hint = "username" if login else "email"
     # This fixture requests no passwords or real-world details.
     if login:
@@ -196,7 +196,7 @@ class Shop(BaseHTTPRequestHandler):
             return
         values = data.get("email", [])
         if len(values) != 1 or not ALIAS.fullmatch(values[0]):
-            self.page("<h1>Нужен адрес локального Укрытия</h1><p>Создайте его через расширение в форме регистрации.</p>", 400)
+            self.page("<h1>Нужен адрес локального Твина</h1><p>Создайте его через расширение в форме регистрации.</p>", 400)
             return
         if self.path == "/login":
             self.page(f"<h1>Поле заполнено</h1><p>В форме входа указан <strong>{html.escape(values[0])}</strong>.</p>")
@@ -214,7 +214,7 @@ class Shop(BaseHTTPRequestHandler):
             self.page("<h1>Письмо пока не отправлено</h1><p>Проверьте состояние локального почтового стенда.</p>", 503)
         else:
             self.page('<h1>Письмо отправлено</h1><p>Если вы начали регистрацию через расширение, '
-                      'откройте его и нажмите «Подставить код из письма». Письмо также появится во входящих Укрытия.</p>'
+                      'откройте его и нажмите «Подставить код из письма». Письмо также появится во входящих Твина.</p>'
                       '<p><a href="http://localhost:8080/#/inbox" target="_blank" rel="noopener">Открыть входящие</a></p>' + VERIFY_FORM,
                       cookie=f"shop_challenge={handle}; Path=/confirm; Max-Age={CHALLENGE_TTL}; HttpOnly; SameSite=Strict")
             return

@@ -59,7 +59,7 @@ async function request(path, body, token) {
       referrerPolicy: "no-referrer", cache: "no-store", signal: AbortSignal.timeout(12000)
     });
   } catch {
-    throw new Error("Сервер Укрытия недоступен. Проверьте соединение и повторите.");
+    throw new Error("Сервер Твина недоступен. Проверьте соединение и повторите.");
   }
   let result;
   try { result = await response.json(); } catch { throw new Error("Сервер вернул неполный ответ."); }

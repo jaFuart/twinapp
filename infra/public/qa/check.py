@@ -52,12 +52,12 @@ def main():
     mailbox = "account-" + secrets.token_hex(4) + "@owner.test"
     password = secrets.token_urlsafe(24)
     api("auth/register", {"email":mailbox, "password":password, "adult_consent":True})
-    notice = poll(lambda: capture(mailbox, "Подтвердите почту для входа в Укрытие"))
+    notice = poll(lambda: capture(mailbox, "Подтвердите почту для входа в Твин"))
     token = re.search(r"#token=([A-Za-z0-9_-]+)", notice["Text"])[1]
     api("auth/verify-email", {"token": token})
     headers["X-CSRF-Token"] = api("auth/login", {"email":mailbox, "password":password})["csrf_token"]
     assert any(cookie.secure for cookie in cookies)
-    with browser.open(ORIGIN + "/downloads/ukrytie-chromium.zip", timeout=10) as response:
+    with browser.open(ORIGIN + "/downloads/twin-chromium.zip", timeout=10) as response:
         with zipfile.ZipFile(io.BytesIO(response.read())) as archive:
             manifest = json.loads(archive.read("manifest.json"))
     assert ORIGIN + "/*" in manifest["host_permissions"]

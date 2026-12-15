@@ -22,7 +22,7 @@ from vault_fixture import encrypt_box
 CABINET = "http://localhost:8080"
 SHOP = "http://shop.localhost:8091"
 MAILPIT = "http://localhost:8025/api/v1"
-ALIAS = re.compile(r"[a-z2-7]{16}@alias\.ukrytie\.test")
+ALIAS = re.compile(r"[a-z2-7]{16}@alias\.twin\.test")
 TITLE = "Регистрация в учебном магазине"
 UNRELATED = "https://separate-shop.example.test"
 TEST_TOOLBAR = os.getenv("UKRYTIE_TEST_EXTENSION_ACTION") == "1"
@@ -50,7 +50,7 @@ def verified_account(client):
 
 
 def unpack_served_extension(client, folder):
-    bundle = client.get(CABINET + "/downloads/ukrytie-chromium.zip").raise_for_status()
+    bundle = client.get(CABINET + "/downloads/twin-chromium.zip").raise_for_status()
     with zipfile.ZipFile(io.BytesIO(bundle.content)) as archive:
         assert "manifest.json" in archive.namelist()
         assert all(Path(name).name == name for name in archive.namelist())
@@ -149,7 +149,7 @@ def setup_vault(page, account_password):
     page.goto(CABINET + "/#/settings")
     page.get_by_role("button", name="Ключ хранилища", exact=True).click()
     dialog = page.get_by_role("dialog", name="Ключ хранилища")
-    step_up = dialog.get_by_label("Пароль от Укрытия")
+    step_up = dialog.get_by_label("Пароль от Твина")
     create = dialog.get_by_role("button", name="Создать ключ", exact=True)
     expect(step_up.or_(create)).to_be_visible()
     if step_up.is_visible():
@@ -169,7 +169,7 @@ def setup_vault(page, account_password):
 
 
 def run():
-    with tempfile.TemporaryDirectory(prefix="ukrytie-chromium-") as temp, httpx.Client(
+    with tempfile.TemporaryDirectory(prefix="twin-chromium-") as temp, httpx.Client(
             timeout=10, trust_env=False) as client, sync_playwright() as pw:
         folder = Path(temp, "extension")
         profile = Path(temp, "profile")
@@ -180,7 +180,7 @@ def run():
             shop = ctx.new_page()
             shop.goto(SHOP + "/register")
             with ctx.expect_page() as requested:
-                shop.get_by_role("button", name="Подключить Укрытие").click()
+                shop.get_by_role("button", name="Подключить Твин").click()
             consent = requested.value
             consent.get_by_label("Электронная почта").fill(email)
             consent.get_by_label("Пароль", exact=True).fill(password)

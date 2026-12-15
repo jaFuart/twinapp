@@ -49,7 +49,7 @@ def main():
             return json.load(response)
 
     api("auth/register", {"email": account, "password": password, "adult_consent": True})
-    sent = poll(lambda: collector(account, "Подтвердите почту для входа в Укрытие"))
+    sent = poll(lambda: collector(account, "Подтвердите почту для входа в Твин"))
     token = re.search(r"#token=([A-Za-z0-9_-]+)", sent["Text"]).group(1)
     api("auth/verify-email", {"token": token})
     headers["X-CSRF-Token"] = api("auth/login", {"email": account, "password": password})["csrf_token"]
@@ -104,7 +104,7 @@ def main():
         assert quarantined["state"] == "quarantine" and not quarantined["safe_reply"]
     path = f"identities/{contact['id']}/email-settings"
     api(path, {"version": contact["version"], "state": "disabled"}, method="PATCH")
-    for address in (alias, "unissued@alias.ukrytie.test", "somebody@outside.test"):
+    for address in (alias, "unissued@alias.twin.test", "somebody@outside.test"):
         try:
             deliver("Проверка отказа", "Проверка приёма только действующих адресов", address)
         except smtplib.SMTPRecipientsRefused as refusal:

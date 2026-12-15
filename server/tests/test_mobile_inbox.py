@@ -10,8 +10,8 @@ from test_platform import API, PASSWORD, account, station
 from test_registration_code import deliver
 
 
-@pytest.mark.parametrize(("agent", "name"), [("Ukrytie-Android/1", "Укрытие для Android"),
-                                             ("Ukrytie-iOS/1", "Укрытие для iOS")])
+@pytest.mark.parametrize(("agent", "name"), [("Twin-Android/1", "Твин для Android"),
+                                             ("Twin-iOS/1", "Твин для iOS")])
 def test_mobile_session_can_be_recognized_and_revoked(station, agent, name):
     email = "mobile-session@private.test"
     owner = account(station, email)

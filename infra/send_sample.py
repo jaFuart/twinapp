@@ -11,8 +11,8 @@ def main():
     parser.add_argument("alias", help="Адрес из кабинета")
     parser.add_argument("--port", type=int, default=2525)
     args = parser.parse_args()
-    if not re.fullmatch(r"[a-z2-7]{16}@alias\.ukrytie\.test", args.alias):
-        parser.error("Нужен созданный в локальном кабинете адрес @alias.ukrytie.test.")
+    if not re.fullmatch(r"[a-z2-7]{16}@alias\.twin\.test", args.alias):
+        parser.error("Нужен созданный в локальном кабинете адрес @alias.twin.test.")
     message = EmailMessage()
     message["From"] = "Заказы книжного магазина <orders@bookshop.test>"
     message["To"] = args.alias

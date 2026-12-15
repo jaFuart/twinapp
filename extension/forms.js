@@ -15,7 +15,7 @@
   const unrelated = /(?:newsletter|subscribe|mailing|рассылк|подписаться|поиск)/i;
   const states = {
     checking: "Проверяем адрес…",
-    unlinked: "Подключить Укрытие", pending: "Проверить подключение", active: "Подставить адрес",
+    unlinked: "Подключить Твин", pending: "Проверить подключение", active: "Подставить адрес",
     disabled: "Адрес отключён", deleted: "Адрес удалён", ambiguous: "Выберите контакт в кабинете",
     absent: "Создать адрес", unseen: "Создать адрес", unavailable: "Проверить адрес"
   };
@@ -314,7 +314,7 @@
     line.className = "line";
     const button = document.createElement("button");
     button.type = "button";
-    button.title = "Укрытие — отдельный почтовый адрес для этого сайта";
+    button.title = "Твин — отдельный почтовый адрес для этого сайта";
     const status = document.createElement("small");
     status.setAttribute("role", "status");
     line.append(button, status);

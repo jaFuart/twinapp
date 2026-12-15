@@ -21,7 +21,7 @@ def create(ca_dir, server_dir, host="mailpit"):
         if old.not_valid_after_utc > stamp + timedelta(days=1):
             return
     ca_key, key = ec.generate_private_key(ec.SECP256R1()), ec.generate_private_key(ec.SECP256R1())
-    authority = x509.Name([x509.NameAttribute(NameOID.COMMON_NAME, "Ukrytie staging CA")])
+    authority = x509.Name([x509.NameAttribute(NameOID.COMMON_NAME, "Twin staging CA")])
     hostname = x509.Name([x509.NameAttribute(NameOID.COMMON_NAME, host)])
     base = x509.CertificateBuilder().not_valid_before(stamp - timedelta(minutes=5)).not_valid_after(stamp + timedelta(days=30))
     ca = (base.serial_number(x509.random_serial_number()).subject_name(authority).issuer_name(authority)

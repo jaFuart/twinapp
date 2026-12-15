@@ -80,7 +80,7 @@ export function CreateContact({
           version: 1,
           created_at: Math.floor(Date.now() / 1000),
           email_alias: {
-            address: id.replaceAll("-", "").slice(0, 16) + "@ukrytie.test",
+            address: id.replaceAll("-", "").slice(0, 16) + "@twin.test",
             state: "active",
             muted: false,
             forwarding_enabled: false,
@@ -516,17 +516,19 @@ export function ContactDetails({
           <Toggle
             label="Пересылать письма"
             description={
-              a.space.forwarding.address
+              a.space.forwarding.outbound_paused
+                ? "Сейчас письма доступны только в Твине."
+                : a.space.forwarding.address
                 ? "В подтверждённый ящик " + a.space.forwarding.address
                 : "Для пересылки подтвердите личный ящик."
             }
             on={c.email_alias.forwarding_enabled}
-            disabled={busy || !a.space.forwarding.address}
+            disabled={busy || a.space.forwarding.outbound_paused || !a.space.forwarding.address}
             onChange={() =>
               update({ forwarding_enabled: !c.email_alias.forwarding_enabled })
             }
           />
-          {!a.space.forwarding.address && (
+          {!a.space.forwarding.outbound_paused && !a.space.forwarding.address && (
             <button className="subtle-link" onClick={openSettings}>
               Настроить ящик для пересылки
             </button>
@@ -754,8 +756,9 @@ export function Letter({ message: m, ...a }: Actions & { message: Message }) {
       ))}
       {m.direction !== "outbound" && m.safe_reply === false && (
         <p className="notice">
-          Ответ недоступен: не удалось подтвердить безопасный адрес получателя,
-          либо письмо попало в карантин.
+          {a.space.forwarding.outbound_paused
+            ? "Отправка ответов временно отключена."
+            : "Не удалось подтвердить адрес получателя или письмо попало в карантин. Ответ недоступен."}
         </p>
       )}
       {error && <p className="error">{error}</p>}

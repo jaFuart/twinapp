@@ -56,7 +56,7 @@ final class PhoneLayout {
         LinearLayout.LayoutParams logoParams = new LinearLayout.LayoutParams(dp(34), dp(34));
         logoParams.setMarginStart(dp(back == null ? 8 : 2));
         bar.addView(mark, logoParams);
-        TextView wordmark = text("Укрытие", 19, INK, true);
+        TextView wordmark = text("Твин", 19, INK, true);
         wordmark.setPadding(dp(9), 0, 0, 0);
         bar.addView(wordmark, new LinearLayout.LayoutParams(0, WRAP, 1));
         if (logout != null) {

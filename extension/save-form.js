@@ -95,7 +95,7 @@
     if (!pair || !enabled) return;
     const { host, root } = hostFor("consent");
     const control = button("");
-    control.title = "После входа Укрытие предложит сохранить введённые логин и пароль. Вы сможете подтвердить или отменить сохранение.";
+    control.title = "После входа Твин предложит сохранить введённые логин и пароль. Вы сможете подтвердить или отменить сохранение.";
     root.append(control);
     (pair.password.closest("label") || pair.password).after(host);
     choice = { ...pair, action: pair.form.action, url: location.href, host, control, armed: false };
@@ -122,9 +122,9 @@
     offer = host;
     offerId = id;
     const card = document.createElement("aside");
-    card.setAttribute("aria-label", "Укрытие");
+    card.setAttribute("aria-label", "Твин");
     const title = document.createElement("strong");
-    title.textContent = "Сохранить вход в Укрытии?";
+    title.textContent = "Сохранить вход в Твине?";
     const site = document.createElement("small");
     site.textContent = location.host;
     const actions = document.createElement("div");
@@ -137,7 +137,7 @@
       event.stopPropagation();
       const result = await send({ type: "save-open" });
       if (result?.opened) removeOffer();
-      else site.textContent = "Нажмите значок Укрытия на панели браузера.";
+      else site.textContent = "Нажмите значок Твина на панели браузера.";
     });
     dismiss.addEventListener("click", event => {
       if (!event.isTrusted) return;
