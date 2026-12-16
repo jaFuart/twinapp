@@ -20,6 +20,7 @@ from .core import (
     outbound_paused, password_hash, password_matches, seal, uid,
 )
 from .db import get_db
+from .mail_templates import LINK_MINUTES, notice_payload
 from .models import Challenge, Delivery, Device, ExtensionAccess, ExtensionPairing, RateWindow, Recovery, User
 
 
@@ -121,9 +122,10 @@ def require_outbound():
         fail(503, "OUTBOUND_PAUSED", "Отправка писем временно отключена. Вы можете войти по логину и паролю.")
 
 
-def delivery(db, user, recipient, subject, body):
+def delivery(db, user, recipient, template, token=""):
     if outbound_paused() or recipient.endswith(PILOT_SUFFIX):
         return
+    subject, body = notice_payload(template, token)
     ident = uid()
     db.add(Delivery(id=ident, user_id=user.id, kind="service",
                     recipient=seal(recipient, f"delivery:{ident}:recipient"),
@@ -154,10 +156,9 @@ def consume(db, token, kind, owner=None):
     return row
 
 
-def mail_challenge(db, user, target, kind, action, title):
-    token = challenge(db, user, kind, target)
-    link = f"{PUBLIC_URL}/?action={action}#token={token}"
-    delivery(db, user, target, title, f"{title}. Откройте ссылку и подтвердите действие в кабинете.\n\n{link}\n\nСсылка действует 30 минут.")
+def mail_challenge(db, user, target, kind):
+    token = challenge(db, user, kind, target, lifetime=LINK_MINUTES * 60)
+    delivery(db, user, target, kind, token)
 
 
 def secret_field(user, field):
@@ -294,7 +295,7 @@ def register(body: Registration, request: Request, db: Session = Depends(get_db)
         db.add(user)
         try:
             db.flush()
-            mail_challenge(db, user, email, "verify", "verify-email", "Подтвердите почту для входа в Твин")
+            mail_challenge(db, user, email, "verify")
             db.commit()
         except IntegrityError:
             db.rollback()
@@ -320,7 +321,7 @@ def resend(body: Email, request: Request, db: Session = Depends(get_db)):
     rate(db, "resend", email, 1, 60)
     user = lookup_user(db, email, lock=True)
     if user and not user.verified_at and not email.endswith(PILOT_SUFFIX):
-        mail_challenge(db, user, email, "verify", "verify-email", "Подтвердите почту для входа в Твин")
+        mail_challenge(db, user, email, "verify")
         db.commit()
     return {"accepted": True}
 
@@ -360,7 +361,7 @@ def request_reset(body: Email, request: Request, db: Session = Depends(get_db)):
     rate(db, "reset", email, 3, 3600)
     user = lookup_user(db, email, lock=True)
     if user and user.verified_at and not email.endswith(PILOT_SUFFIX):
-        mail_challenge(db, user, email, "reset", "reset", "Восстановление пароля в Твине")
+        mail_challenge(db, user, email, "reset")
         db.commit()
     return {"accepted": True}
 
@@ -376,7 +377,7 @@ def replace_password(db: Session, user: User, password: str):
     revoke_extensions(db, user.id)
     db.execute(delete(Device).where(Device.user_id == user.id))
     db.execute(delete(Challenge).where(Challenge.user_id == user.id))
-    delivery(db, user, secret_field(user, "email"), "Пароль изменён", "Пароль вашего аккаунта в Твине изменён. Все прежние сессии завершены.")
+    delivery(db, user, secret_field(user, "email"), "password_changed")
 
 
 @router.post("/auth/password-reset/confirm")
@@ -526,7 +527,7 @@ def new_forwarding(body: Email, user: User = Depends(current_user), db: Session 
     require_outbound()
     rate(db, "forwarding", user.id, 4, 3600)
     address = external_mailbox(body.email, "INVALID_RECIPIENT")
-    mail_challenge(db, user, address, "forwarding", "forwarding", "Подтвердите адрес для пересылки из Твина")
+    mail_challenge(db, user, address, "forwarding")
     db.commit()
     return {"pending_address": address}
 
@@ -537,7 +538,7 @@ def confirm_forwarding(body: Token, user: User = Depends(current_user), db: Sess
     address = open_seal(ticket.payload, f"challenge:{ticket.id}")
     old = secret_field(user, "forwarding")
     if old and old != address:
-        delivery(db, user, old, "Пересылка изменена", "Владелец аккаунта изменил адрес пересылки.")
+        delivery(db, user, old, "forwarding_changed")
     user.forwarding = seal(address, f"user:{user.id}:forwarding")
     db.commit()
     return {"address": address, "pending_address": None}
@@ -557,7 +558,7 @@ def change_email(body: Email, user: User = Depends(stepped_user), db: Session = 
     email = external_mailbox(body.email)
     rate(db, "change-email", user.id, 3, 3600)
     if not lookup_user(db, email):
-        mail_challenge(db, user, email, "email_change", "email-change", "Подтвердите новую почту для входа")
+        mail_challenge(db, user, email, "email_change")
         db.commit()
     return {"accepted": True}
 
@@ -566,7 +567,7 @@ def change_email(body: Email, user: User = Depends(stepped_user), db: Session = 
 def confirm_change(body: Token, request: Request, user: User = Depends(stepped_user), db: Session = Depends(get_db)):
     ticket = consume(db, body.token, "email_change", user.id)
     email = open_seal(ticket.payload, f"challenge:{ticket.id}")
-    delivery(db, user, secret_field(user, "email"), "Изменена почта входа", "Адрес для входа в ваш аккаунт изменён.")
+    delivery(db, user, secret_field(user, "email"), "email_changed")
     user.email, user.email_digest = seal(email, f"user:{user.id}:email"), digest(email)
     revoke_extensions(db, user.id)
     db.execute(delete(Device).where(Device.user_id == user.id, Device.id != request.state.session.id))

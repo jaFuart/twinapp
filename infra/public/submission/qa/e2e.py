@@ -92,7 +92,9 @@ def receive(target):
 def confirm(path):
     address, msg = receive(OWNER)
     assert msg["From"].addresses[0].addr_spec == "service@notify.qa.example.org"
-    token = re.search(r"#token=([A-Za-z0-9_-]+)", msg.get_content()).group(1)
+    assert msg.get_content_type() == "multipart/alternative"
+    token = re.search(r"#token=([A-Za-z0-9_-]+)", msg.get_body(("plain",)).get_content()).group(1)
+    assert f'#token={token}"' in msg.get_body(("html",)).get_content()
     api(path, {"token": token})
     return address
 

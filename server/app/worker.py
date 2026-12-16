@@ -17,6 +17,7 @@ from .mail_models import MailForwardMarker, MailReference, MailReplyRequest, Mai
 from .mail_returns import return_hash
 from .mail_service import DAY, blocked, internal_contact, materialize, mvalue, outbound_paused, personal, set_delivery_state
 from .mail_submission import smtp_submit
+from .mail_templates import NOTICES, add_notice, apply_service_body
 from .models import Delivery, Identity, Message, User
 
 logger = logging.getLogger("ukrytie.worker")
@@ -41,8 +42,9 @@ def build_payload(db, delivery):
             return None
         message["From"] = Address("Твин", "service", NOTIFY_DOMAIN)
         message["Auto-Submitted"] = "auto-replied"
-        subject = "Как ответить от псевдонима"
-        body = f"Откройте {PUBLIC_URL} и выберите письмо во Входящих. Ответ из кабинета уйдёт с вашего псевдонима."
+        notice = NOTICES["help"]
+        subject = notice.subject
+        add_notice(message, notice, notice.link())
     elif delivery.kind == "service":
         if not delivery.subject or not delivery.body_text or now() - delivery.created_at > DAY:
             return None
@@ -50,6 +52,8 @@ def build_payload(db, delivery):
         message["Auto-Submitted"] = "auto-generated"
         subject = open_seal(delivery.subject, f"delivery:{delivery.id}:subject")
         body = open_seal(delivery.body_text, f"delivery:{delivery.id}:body_text")
+        if not apply_service_body(message, subject, body):
+            return None
     else:
         item = db.get(Message, delivery.message_id)
         if not item or item.user_id != user.id or item.expires_at <= now() or not user.verified_at:
@@ -85,8 +89,8 @@ def build_payload(db, delivery):
                     f"Отправитель: {mvalue(item, 'sender')}\nВаш псевдоним: {identity.address}\n\n{body}")
         else:
             return None
+        message.set_content(body, charset="utf-8")
     message["Subject"] = " ".join(subject.split())[:200]
-    message.set_content(body, charset="utf-8")
     envelope_from = f"b-{digest('bounce:' + delivery.id)[:32]}@{BOUNCE_DOMAIN}"
     return envelope_from, recipient, message
 

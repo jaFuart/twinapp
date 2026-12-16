@@ -233,7 +233,9 @@ def test_full_api_smtp_workflow(local_sessions, monkeypatch):
             def confirm(client, recipient, path):
                 assert submit_one(sessions)
                 mail = capture.last(recipient)
-                token = re.search(r"#token=([A-Za-z0-9_-]+)", mail.get_content()).group(1)
+                assert mail.get_content_type() == "multipart/alternative"
+                token = re.search(r"#token=([A-Za-z0-9_-]+)", mail.get_body(("plain",)).get_content()).group(1)
+                assert f'#token={token}"' in mail.get_body(("html",)).get_content()
                 client.post(path, json={"token": token}).raise_for_status()
 
             def register(client, address):
@@ -290,7 +292,10 @@ def test_full_api_smtp_workflow(local_sessions, monkeypatch):
                 assert smtp.send_message(help_note) == {}
                 assert smtp.send_message(help_note) == {}
             assert submit_one(sessions)
-            assert "Как ответить" in str(capture.last(OWNER)["Subject"])
+            hint = capture.last(OWNER)
+            assert "Как ответить" in str(hint["Subject"])
+            assert "Ответьте с маски" in hint.get_body(("html",)).get_content()
+            assert "Личная заметка" not in hint.get_body(("plain",)).get_content()
             assert not submit_one(sessions)
             path = f"identities/{identity['id']}/email-settings"
             client.patch(path, json={"state": "disabled", "version": identity["version"]}).raise_for_status()
