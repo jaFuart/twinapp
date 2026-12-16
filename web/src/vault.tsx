@@ -25,8 +25,7 @@ type Patch = {
 type Copy = (value: string) => void;
 
 function generatePassword() {
-  const alphabet =
-    "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
+  const alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
   for (;;) {
     const bytes = crypto.getRandomValues(new Uint8Array(24));
     const candidate = Array.from(bytes, (b) => alphabet[b & 63]).join("");
@@ -43,20 +42,10 @@ function generatePassword() {
 
 function generateUsername() {
   const bytes = crypto.getRandomValues(new Uint8Array(6));
-  return (
-    "user_" + Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("")
-  );
+  return "user_" + Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("");
 }
 
-function SiteCode({
-  path,
-  copy,
-  onHide,
-}: {
-  path: string;
-  copy: Copy;
-  onHide: () => void;
-}) {
+function SiteCode({ path, copy, onHide }: { path: string; copy: Copy; onHide: () => void }) {
   const [code, setCode] = useState("");
   const [remaining, setRemaining] = useState(0);
   const [error, setError] = useState("");
@@ -76,10 +65,7 @@ function SiteCode({
         const expires = requestedAt + result.valid_for_ms;
         setCode(result.code);
         function tick() {
-          const left = Math.max(
-            0,
-            Math.ceil((expires - performance.now()) / 1000),
-          );
+          const left = Math.max(0, Math.ceil((expires - performance.now()) / 1000));
           setRemaining(left);
           if (!left) {
             window.clearInterval(timer);
@@ -111,11 +97,7 @@ function SiteCode({
           {code && (
             <>
               <small>Ещё {remaining} с</small>
-              <button
-                type="button"
-                className="subtle-link"
-                onClick={() => copy(code)}
-              >
+              <button type="button" className="subtle-link" onClick={() => copy(code)}>
                 Скопировать код
               </button>
             </>
@@ -132,23 +114,34 @@ function SiteCode({
 export function IdentityCredentials({
   id,
   demo,
+  suggest,
 }: {
   id: string;
   demo: boolean;
+  suggest?: string;
 }) {
   return demo ? (
     <p className="notice">
-      Войдите в личный кабинет, чтобы сохранить логин, пароль и ключ одноразовых
-      кодов для сайта.
+      Войдите в личный кабинет, чтобы сохранить логин, пароль и ключ одноразовых кодов для
+      сайта.
     </p>
   ) : (
     <VaultAccess key={id}>
-      {(key) => <Vault id={id} vaultKey={key} />}
+      {(key) => <Vault id={id} vaultKey={key} suggest={suggest} />}
     </VaultAccess>
   );
 }
 
-function Vault({ id, vaultKey }: { id: string; vaultKey: VaultKey }) {
+function Vault({
+  id,
+  vaultKey,
+  suggest,
+}: {
+  id: string;
+  vaultKey: VaultKey;
+  suggest?: string;
+}) {
+  const suggested = useRef(false);
   const path = "/identities/" + encodeURIComponent(id) + "/vault";
   const container = useRef<HTMLElement>(null);
   const [meta, setMeta] = useState<Summary | null>(null);
@@ -183,9 +176,7 @@ function Vault({ id, vaultKey }: { id: string; vaultKey: VaultKey }) {
         selection.removeAllRanges();
         selection.addRange(range);
       }
-      setStatus(
-        "Скопируйте выделенное значение через меню браузера или Ctrl+C.",
-      );
+      setStatus("Скопируйте выделенное значение через меню браузера или Ctrl+C.");
     }
   }
   function hideValues() {
@@ -206,8 +197,7 @@ function Vault({ id, vaultKey }: { id: string; vaultKey: VaultKey }) {
       lockVault();
     } else {
       setError((reason as Error).message);
-      if (reason instanceof ApiError && reason.code === "VERSION_CONFLICT")
-        setConflict(true);
+      if (reason instanceof ApiError && reason.code === "VERSION_CONFLICT") setConflict(true);
     }
   }
   useEffect(() => {
@@ -216,6 +206,19 @@ function Vault({ id, vaultKey }: { id: string; vaultKey: VaultKey }) {
       .then((value) => {
         if (alive) {
           setMeta(value);
+          if (
+            suggest &&
+            !suggested.current &&
+            !value.username &&
+            !value.password_count &&
+            !value.box &&
+            !value.has_totp
+          ) {
+            suggested.current = true;
+            setLogin(suggest);
+            setPassword(generatePassword());
+            setEditing(true);
+          }
         }
       })
       .catch((reason) => {
@@ -260,20 +263,13 @@ function Vault({ id, vaultKey }: { id: string; vaultKey: VaultKey }) {
     if (busy || !meta || conflict) return;
     const patch: Patch = { version: meta.version };
     if (login.trim() !== meta.username) patch.username = login.trim();
-    if (removeTotp || secret.trim())
-      patch.totp_secret = removeTotp ? null : secret.trim();
+    if (removeTotp || secret.trim()) patch.totp_secret = removeTotp ? null : secret.trim();
     setBusy(true);
     setError("");
     setStatus("");
     try {
-      const entries = await decryptHistory(
-        vaultKey,
-        id,
-        meta.version,
-        meta.box,
-      );
-      if (password.includes("\0"))
-        throw new Error("Недопустимый символ в пароле.");
+      const entries = await decryptHistory(vaultKey, id, meta.version, meta.box);
+      if (password.includes("\0")) throw new Error("Недопустимый символ в пароле.");
       const changed = !!password && entries[0]?.value !== password;
       if (changed) {
         entries.unshift({
@@ -285,16 +281,9 @@ function Vault({ id, vaultKey }: { id: string; vaultKey: VaultKey }) {
       if (removePassword) patch.box = null;
       else if (
         entries.length &&
-        (changed ||
-          patch.username !== undefined ||
-          patch.totp_secret !== undefined)
+        (changed || patch.username !== undefined || patch.totp_secret !== undefined)
       )
-        patch.box = await encryptHistory(
-          vaultKey,
-          id,
-          meta.version + 1,
-          entries,
-        );
+        patch.box = await encryptHistory(vaultKey, id, meta.version + 1, entries);
       const value = await api<Summary>(path, "PATCH", patch);
       setMeta(value);
       setEditing(false);
@@ -314,12 +303,7 @@ function Vault({ id, vaultKey }: { id: string; vaultKey: VaultKey }) {
     hideValues();
     try {
       const current = await api<Summary>(path);
-      const entries = await decryptHistory(
-        vaultKey,
-        id,
-        current.version,
-        current.box,
-      );
+      const entries = await decryptHistory(vaultKey, id, current.version, current.box);
       setMeta(current);
       if (field === "history") setHistory(entries);
       else setRevealed(entries[0]?.value ?? "");
@@ -444,12 +428,7 @@ function Vault({ id, vaultKey }: { id: string; vaultKey: VaultKey }) {
           <button className="btn primary" disabled={busy || conflict}>
             Сохранить данные
           </button>
-          <button
-            className="btn secondary"
-            type="button"
-            disabled={busy}
-            onClick={discard}
-          >
+          <button className="btn secondary" type="button" disabled={busy} onClick={discard}>
             {conflict ? "Загрузить сохранённую версию" : "Отмена"}
           </button>
         </div>
@@ -462,11 +441,7 @@ function Vault({ id, vaultKey }: { id: string; vaultKey: VaultKey }) {
         <strong>Логин</strong>
         <span data-copy-source>{meta.username || "Пока нет"}</span>
         {meta.username && (
-          <button
-            type="button"
-            className="subtle-link"
-            onClick={() => copy(meta.username)}
-          >
+          <button type="button" className="subtle-link" onClick={() => copy(meta.username)}>
             Скопировать логин
           </button>
         )}
@@ -481,18 +456,12 @@ function Vault({ id, vaultKey }: { id: string; vaultKey: VaultKey }) {
                 type="button"
                 className="subtle-link"
                 disabled={busy}
-                onClick={() =>
-                  revealed ? hideValues() : void reveal("password")
-                }
+                onClick={() => (revealed ? hideValues() : void reveal("password"))}
               >
                 {revealed ? "Скрыть пароль" : "Показать пароль"}
               </button>
               {revealed && (
-                <button
-                  type="button"
-                  className="subtle-link"
-                  onClick={() => copy(revealed)}
-                >
+                <button type="button" className="subtle-link" onClick={() => copy(revealed)}>
                   Скопировать пароль
                 </button>
               )}
@@ -500,9 +469,7 @@ function Vault({ id, vaultKey }: { id: string; vaultKey: VaultKey }) {
                 type="button"
                 className="subtle-link"
                 disabled={busy}
-                onClick={() =>
-                  history ? hideValues() : void reveal("history")
-                }
+                onClick={() => (history ? hideValues() : void reveal("history"))}
               >
                 {history ? "Скрыть историю" : "История паролей"}
               </button>
@@ -550,12 +517,7 @@ function Vault({ id, vaultKey }: { id: string; vaultKey: VaultKey }) {
         </p>
       )}
       {status && <p role="status">{status}</p>}
-      <button
-        type="button"
-        className="btn secondary"
-        disabled={busy}
-        onClick={startEditing}
-      >
+      <button type="button" className="btn secondary" disabled={busy} onClick={startEditing}>
         {meta.version ? "Изменить данные" : "Добавить данные"}
       </button>
     </section>

@@ -11,7 +11,7 @@ type Link = {
   last_used_at: number | null;
 };
 type Account = { email: string; csrf_token: string };
-const settingsUrl = "/#/settings";
+const settingsUrl = "/#app/data";
 const archiveUrl = "/downloads/twin-chromium.zip";
 
 export function ExtensionConnect() {
@@ -73,9 +73,9 @@ export function ExtensionConnect() {
           <>
             <h1>Подключение подтверждено</h1>
             <p>
-              Вернитесь к форме регистрации или откройте расширение. Теперь оно
-              может создать адрес и пароль для сайта, а по вашему нажатию
-              подставить код подтверждения из письма на этот адрес.
+              Вернитесь к форме регистрации или откройте расширение. Теперь оно может создать
+              адрес и пароль для сайта, а по вашему нажатию подставить код подтверждения из
+              письма на этот адрес.
             </p>
             <a className="btn secondary" href={settingsUrl}>
               К настройкам расширения
@@ -85,8 +85,7 @@ export function ExtensionConnect() {
           <>
             <h1>Подключение расширения</h1>
             <p>
-              Откройте «Твин для Chromium» на панели браузера и начните
-              подключение из него.
+              Откройте «Твин для Chromium» на панели браузера и начните подключение из него.
             </p>
             <a className="btn secondary" href={settingsUrl}>
               Установка и настройки
@@ -98,11 +97,7 @@ export function ExtensionConnect() {
           <>
             <h1>{authTitle}</h1>
             <p>Войдите в аккаунт, к которому хотите подключить расширение.</p>
-            <AuthView
-              initial="login"
-              onLogin={loadAccount}
-              changeTitle={setAuthTitle}
-            />
+            <AuthView initial="login" onLogin={loadAccount} changeTitle={setAuthTitle} />
           </>
         ) : (
           <>
@@ -111,20 +106,15 @@ export function ExtensionConnect() {
               <ShieldCheck size={17} /> {account.email}
             </p>
             <p>
-              Расширение сможет искать и создавать почтовые адреса. После
-              разблокировки вы сможете сохранять и подставлять логины и пароли,
-              а при регистрации — подставлять код из письма на созданный адрес.
-              Подключение можно отозвать в настройках.
+              Расширение сможет искать и создавать почтовые адреса. После разблокировки вы
+              сможете сохранять и подставлять логины и пароли, а при регистрации — подставлять
+              код из письма на созданный адрес. Подключение можно отозвать в настройках.
             </p>
             <div className="pair-code">
               <span>Сверьте код с кодом в окне расширения</span>
               <strong>{code}</strong>
             </div>
-            <button
-              className="btn primary"
-              disabled={submitting}
-              onClick={approve}
-            >
+            <button className="btn primary" disabled={submitting} onClick={approve}>
               {submitting ? "Подключаем…" : "Подключить расширение"}
             </button>
             <a className="subtle-link" href={settingsUrl}>
@@ -154,8 +144,7 @@ export function ExtensionSettings({
   const [revoking, setRevoking] = useState("");
   const [revision, retry] = useState(0);
   const standalone =
-    location.protocol === "file:" ||
-    document.documentElement.dataset.preview === "demo";
+    location.protocol === "file:" || document.documentElement.dataset.preview === "demo";
   useEffect(() => {
     let active = true;
     setError("");
@@ -194,18 +183,14 @@ export function ExtensionSettings({
         <div>
           <h2>Расширение для Chromium</h2>
           <p>
-            При регистрации расширение создаёт почтовый адрес, генерирует пароль
-            и сохраняет их в одной карточке. На шаге подтверждения откройте
-            расширение, чтобы подставить код из письма. При следующем входе
-            выберите сохранённую карточку, чтобы заполнить форму.
+            При регистрации расширение создаёт почтовый адрес, генерирует пароль и сохраняет их
+            в одной карточке. На шаге подтверждения откройте расширение, чтобы подставить код из
+            письма. При следующем входе выберите сохранённую карточку, чтобы заполнить форму.
           </p>
         </div>
       </div>
       {standalone ? (
-        <a
-          className="btn secondary"
-          href={"http://localhost:8080" + settingsUrl}
-        >
+        <a className="btn secondary" href={"http://localhost:8080" + settingsUrl}>
           Открыть настройки в локальном кабинете
         </a>
       ) : (
@@ -216,17 +201,15 @@ export function ExtensionSettings({
           <details className="extension-install">
             <summary>Как установить</summary>
             <ol>
+              <li>Распакуйте ZIP в папку, которую будете хранить на компьютере.</li>
               <li>
-                Распакуйте ZIP в папку, которую будете хранить на компьютере.
+                Откройте <code>chrome://extensions</code>, включите режим разработчика и нажмите
+                «Загрузить распакованное расширение». Выберите папку с{" "}
+                <code>manifest.json</code>.
               </li>
               <li>
-                Откройте <code>chrome://extensions</code>, включите режим
-                разработчика и нажмите «Загрузить распакованное расширение».
-                Выберите папку с <code>manifest.json</code>.
-              </li>
-              <li>
-                Откройте «Твин» на панели расширений. Начните подключение и
-                сверьте код в кабинете.
+                Откройте «Твин» на панели расширений. Начните подключение и сверьте код в
+                кабинете.
               </li>
             </ol>
           </details>
@@ -261,8 +244,7 @@ export function ExtensionSettings({
               <div>
                 <strong>{link.name}</strong>
                 <small>
-                  Подключено{" "}
-                  {new Date(link.created_at * 1000).toLocaleDateString("ru-RU")}
+                  Подключено {new Date(link.created_at * 1000).toLocaleDateString("ru-RU")}
                 </small>
               </div>
               <button

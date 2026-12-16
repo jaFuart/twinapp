@@ -1,4 +1,5 @@
 export interface Identity {
+  demoPhone?: string;
   id: string;
   label: string;
   site_host: string | null;
@@ -21,6 +22,7 @@ export interface Message {
   sender: string;
   subject: string;
   body_text: string;
+  expires_at?: number;
   created_at: number;
   read: boolean;
   direction: string;
@@ -59,6 +61,8 @@ export interface Forward {
 }
 export interface Space {
   phoneLab: boolean;
+  userId?: string;
+  mfa?: boolean;
   identities: Identity[];
   messages: Message[];
   quota: { used: number; limit: number };
@@ -100,66 +104,94 @@ export const demoCatalog: Catalog = {
   payment_mode: "unavailable",
   renewal_mode: "manual",
 };
-const labels = ["Покупки", "Объявления", "Подписки"];
-const sites = ["ozon.ru", "avito.ru", "kinopoisk.ru"];
-const hosts = ["market.wren", "board.iris", "media.luna"];
-const subjects = [
-  "Ваш заказ готов к выдаче",
-  "Новый отклик на ваше объявление",
-  "Ваша подборка фильмов уже здесь",
+const samples = [
+  ["Яндекс", "yandex.ru", "taxi.34", "22-96"],
+  ["Avito", "avito.ru", "offer.41", "31-89"],
+  ["Ozon", "ozon.ru", "shop.48", "30-85"],
+  ["Telegram", "telegram.org", "chat.55", "13-36"],
+  ["Кинопоиск", "kinopoisk.ru", "film.62", "16-38"],
+  ["VK", "vk.com", "share.69", "68-16"],
+  ["Wildberries", "wildberries.ru", "fit.76", "12-28"],
+  ["hh.ru", "hh.ru", "hire.83", "45-01"],
+  ["Figma", "figma.com", "sketch.90", "30-73"],
+  ["Ламода", "lamoda.ru", "look.97", "13-07"],
+  ["Додо Пицца", "dodopizza.ru", "pizza.104", "74-50"],
+  ["Okko", "okko.tv", "show.111", "09-05"],
 ];
-const bodies = [
-  "Заказ ждёт вас в пункте выдачи. Заберите его в удобное время.",
-  "Здравствуйте! Подскажите, объявление ещё актуально?",
-  "Мы собрали премьеры и фильмы по вашим интересам. Приятного просмотра!",
+const exampleMail: [number, string, string, string][] = [
+  [
+    2,
+    "Код подтверждения",
+    "Подтвердите вход в личный кабинет. Код подтверждения 614208 действует пять минут.",
+    "orders@ozon.test",
+  ],
+  [
+    0,
+    "Поездка завершена",
+    "Спасибо за поездку! Электронный чек на сумму 480 ₽ сохранён в разделе «История».",
+    "taxi@yandex.test",
+  ],
+  [
+    4,
+    "Премьера в вашей подборке",
+    "В библиотеке появился новый фильм из вашего списка. Приятного просмотра!",
+    "news@kinopoisk.test",
+  ],
+  [
+    8,
+    "Приглашение в команду",
+    "Вас пригласили в проект «Семейный альбом». Откройте список команд в приложении.",
+    "team@figma.test",
+  ],
+  [7, "Новые вакансии за неделю", "Мы подобрали вакансии по вашим параметрам.", "news@hh.test"],
+  [5, "Уведомление о входе", "В демо-профиль выполнен вход через браузер.", "hello@vk.test"],
+  [
+    1,
+    "Новый отклик на ваше объявление",
+    "Здравствуйте! Подскажите, объявление ещё актуально?",
+    "message@avito.test",
+  ],
+  [
+    2,
+    "Ваш заказ готов к выдаче",
+    "Заказ ждёт вас в пункте выдачи. Заберите его в удобное время.",
+    "orders@ozon.test",
+  ],
 ];
 export function demoSpace(): Space {
-  const now = new Date();
-  function sampleTime(i: number) {
-    const date = new Date(now);
-    date.setDate(date.getDate() - (i === 2 ? 1 : 0));
-    date.setHours(
-      i === 0 ? 10 : i === 1 ? 9 : 18,
-      i === 0 ? 42 : i === 1 ? 15 : 30,
-      0,
-      0,
-    );
-    if (date > now) date.setDate(date.getDate() - 1);
-    return Math.floor(date.getTime() / 1000);
-  }
+  const now = Math.floor(Date.now() / 1000);
   return {
     phoneLab:
       location.protocol === "file:" ||
       ["localhost", "127.0.0.1", "[::1]"].includes(location.hostname),
-    identities: labels.map((label, i) => ({
+    identities: samples.map(([label, site, alias, phone], i) => ({
       id: "c" + i,
       label,
-      site_host: sites[i],
+      site_host: site,
       note: "",
       version: 1,
-      created_at: sampleTime(i),
+      created_at: now - i * 192000,
+      demoPhone: "+7 (000) 000-" + phone,
       email_alias: {
-        address: hosts[i] + "@twin.test",
+        address: alias + "@twin.example",
         state: "active",
         muted: false,
         forwarding_enabled: false,
       },
     })),
-    messages: subjects.map((subject, i) => ({
+    messages: exampleMail.map(([index, subject, body, sender], i) => ({
       id: "m" + i,
-      identity_id: "c" + i,
+      identity_id: "c" + index,
       conversation_id: "t" + i,
-      sender: ["orders@ozon.test", "message@avito.test", "news@kinopoisk.test"][
-        i
-      ],
+      sender,
       subject,
-      body_text: bodies[i],
-      created_at: sampleTime(i),
-      read: i === 2,
+      body_text: body,
+      created_at: now - [120, 4800, 86400, 259200, 604800, 864000, 1100000, 1900000][i],
+      read: i > 1,
       direction: "inbound",
       state: "received",
     })),
-    quota: { used: 3, limit: 50 },
+    quota: { used: samples.length, limit: 50 },
     email: "",
     forwarding: { address: null, pending_address: null },
     catalog: demoCatalog,
@@ -169,9 +201,7 @@ export function demoSpace(): Space {
 export function localSpace(): Space {
   const defaults = demoSpace();
   try {
-    const value = JSON.parse(
-      sessionStorage.getItem("ukrytie.demo.v1") || "null",
-    );
+    const value = JSON.parse(sessionStorage.getItem("ukrytie.demo.v1") || "null");
     if (
       value &&
       Array.isArray(value.identities) &&
@@ -209,10 +239,7 @@ export async function api<T>(
   data?: unknown,
   extra: Record<string, string> = {},
 ): Promise<T> {
-  if (
-    location.protocol === "file:" ||
-    document.documentElement.dataset.preview === "demo"
-  )
+  if (location.protocol === "file:" || document.documentElement.dataset.preview === "demo")
     throw new ApiError(
       503,
       "Для входа в аккаунт запустите сервер проекта. В этом просмотре доступен деморежим.",
@@ -261,6 +288,8 @@ export async function api<T>(
   return result as T;
 }
 export async function fetchSpace(me: {
+  id?: string;
+  mfa_enabled?: boolean;
   email: string;
   features?: { phone_lab?: boolean };
 }): Promise<Space> {
@@ -272,6 +301,8 @@ export async function fetchSpace(me: {
     api<Catalog>("/plans"),
   ]);
   return {
+    userId: me.id,
+    mfa: me.mfa_enabled,
     phoneLab: me.features?.phone_lab === true,
     identities: ids.items,
     messages: msgs.items.map(normalizeMessage),
@@ -283,15 +314,35 @@ export async function fetchSpace(me: {
     catalog,
   };
 }
+// Preserve additional pages when a background refresh overlaps the current inbox.
+export function mergeMessagePages(fresh: Space, previous: Space | null): Space {
+  if (
+    !previous ||
+    !fresh.userId ||
+    fresh.userId !== previous.userId ||
+    !fresh.nextCursor ||
+    previous.messages.length <= fresh.messages.length
+  )
+    return fresh;
+  const boundary = fresh.messages.at(-1)?.id;
+  const overlap = previous.messages.findIndex((m) => m.id === boundary);
+  if (overlap < 0) return fresh;
+  const seen = new Set(fresh.messages.map((m) => m.id));
+  const contacts = new Set(fresh.identities.map((c) => c.id));
+  const now = Date.now() / 1000;
+  const older = previous.messages
+    .slice(overlap + 1)
+    .filter(
+      (m) =>
+        !seen.has(m.id) && contacts.has(m.identity_id) && (!m.expires_at || m.expires_at > now),
+    );
+  return { ...fresh, messages: [...fresh.messages, ...older], nextCursor: previous.nextCursor };
+}
 export function normalizeMessage(m: Message): Message {
   return {
     ...m,
     direction:
-      m.direction === "out"
-        ? "outbound"
-        : m.direction === "in"
-          ? "inbound"
-          : m.direction,
+      m.direction === "out" ? "outbound" : m.direction === "in" ? "inbound" : m.direction,
   };
 }
 export function deliveryLabel(state: string) {
@@ -311,26 +362,6 @@ export function deliveryLabel(state: string) {
       } as Record<string, string>
     )[state] || "Проверяется"
   );
-}
-export function service(c: Identity | undefined) {
-  const host = c?.site_host || "";
-  const label = c?.label.toLowerCase() || "";
-  if (host === "ozon.ru" || label.includes("покуп"))
-    return {
-      kind: "shop",
-      name: host === "ozon.ru" ? "Ozon" : c?.label || "Покупки",
-    };
-  if (host === "avito.ru" || label.includes("объяв"))
-    return {
-      kind: "board",
-      name: host === "avito.ru" ? "Авито" : c?.label || "Объявления",
-    };
-  if (host === "kinopoisk.ru" || label.includes("подпис"))
-    return {
-      kind: "media",
-      name: host === "kinopoisk.ru" ? "Кинопоиск" : c?.label || "Подписки",
-    };
-  return { kind: "other", name: c?.label || "Контакт" };
 }
 export function dateLabel(stamp: number | string) {
   const d = new Date(typeof stamp === "number" ? stamp * 1000 : stamp);

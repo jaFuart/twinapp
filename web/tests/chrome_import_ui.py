@@ -82,20 +82,20 @@ def check_network(requests):
 
 def check_ui(client, page, email, password):
     headers, existing = seed(client, email, password)
-    page.goto(CABINET + "/#/contacts")
+    page.goto(CABINET + "/#demo/cards")
     launch = page.get_by_role("button", name="Импорт CSV", exact=True)
     launch.click()
     dialog = page.get_by_role("dialog")
     dialog.get_by_role("button", name="Войти в аккаунт").click()
-    dialog.get_by_label("Электронная почта").fill(email)
-    dialog.get_by_label("Пароль", exact=True).fill(password)
-    dialog.get_by_role("button", name="Войти", exact=True).click()
+    page.get_by_label("Электронная почта").fill(email)
+    page.get_by_label("Пароль", exact=True).fill(password)
+    page.get_by_role("button", name="Войти", exact=True).click()
     expect(dialog.get_by_role("button", name="Выбрать CSV-файл")).to_be_visible()
 
     requests = []
     page.on("request", lambda request: requests.append((request.url, request.post_data or "")))
     preview(dialog, password, ROWS)
-    expect(dialog.get_by_role("status")).to_contain_text("Новые — 2 · Дубли — 2 · Ошибки — 1")
+    expect(dialog.locator('.chrome-import-counts[role="status"]')).to_contain_text("Новые — 2 · Дубли — 2 · Ошибки — 1")
     expect(dialog.get_by_text("Дубль в файле", exact=False)).to_have_count(1)
     expect(dialog.get_by_text("Уже в кабинете", exact=True)).to_have_count(1)
     expect(dialog.get_by_role("checkbox")).to_have_count(2)
@@ -120,8 +120,8 @@ def check_ui(client, page, email, password):
     dialog.get_by_role("button", name="Разблокировать", exact=True).click()
     dialog.get_by_role("button", name="Зашифровать и импортировать (1)", exact=True).click()
     expect(dialog.get_by_role("heading", name="Результат импорта")).to_be_visible()
-    expect(dialog.get_by_role("status")).to_contain_text("Создано карточек — 1")
-    expect(dialog.get_by_role("status")).to_contain_text("Пропущено по выбору — 1")
+    expect(dialog.locator('.chrome-import-counts[role="status"]')).to_contain_text("Создано карточек — 1")
+    expect(dialog.locator('.chrome-import-counts[role="status"]')).to_contain_text("Пропущено по выбору — 1")
     commits = [json.loads(payload)["rows"] for url, payload in requests if urlsplit(url).path.endswith("/imports/chrome/commit")]
     assert len(commits) == 1 and len(commits[0]) == 1
     selected = commits[0][0]
@@ -140,7 +140,7 @@ def check_ui(client, page, email, password):
 
     launch.click()
     preview(dialog, password, [ROWS[0]])
-    expect(dialog.get_by_role("status")).to_contain_text("Новые — 0 · Дубли — 1")
+    expect(dialog.locator('.chrome-import-counts[role="status"]')).to_contain_text("Новые — 0 · Дубли — 1")
     expect(dialog.get_by_role("checkbox")).to_have_count(0)
     expect(dialog.get_by_role("button", name="Импортировать (0)")).to_be_disabled()
     assert contacts(client)["quota"]["used"] == 2

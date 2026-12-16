@@ -47,14 +47,20 @@ export function AuthView({
         reset: "Новый пароль",
         "email-change": "Подтвердить смену почты",
       }[mode];
+  const unavailable = methods?.email === false && (mode === "register" || mode === "recover");
   useEffect(() => changeTitle(title), [title, changeTitle]);
   useEffect(() => {
-    if (location.protocol === "file:" || document.documentElement.dataset.preview === "demo") return;
+    if (location.protocol === "file:" || document.documentElement.dataset.preview === "demo")
+      return;
     let active = true;
     api<AuthMethods>("/auth/methods")
-      .then((value) => { if (active) setMethods(value); })
+      .then((value) => {
+        if (active) setMethods(value);
+      })
       .catch(() => {});
-    return () => { active = false; };
+    return () => {
+      active = false;
+    };
   }, []);
   useEffect(() => {
     if (timer <= 0) return;
@@ -67,19 +73,21 @@ export function AuthView({
     setNotice("");
     setChallenge("");
     setPassword("");
+    show(false);
+    agree(false);
+    setCode("");
   };
   async function submit(e: FormEvent) {
     e.preventDefault();
-    if (busy) return;
+    if (busy || unavailable) return;
     setBusy(true);
     setError("");
     try {
       if (challenge) {
-        const res = await api<{ csrf_token: string }>(
-          "/auth/login/mfa",
-          "POST",
-          { token: challenge, code },
-        );
+        const res = await api<{ csrf_token: string }>("/auth/login/mfa", "POST", {
+          token: challenge,
+          code,
+        });
         setCsrf(res.csrf_token);
         await onLogin();
       } else if (mode === "login") {
@@ -97,12 +105,16 @@ export function AuthView({
         }
       } else if (mode === "invitation") {
         const result = await api<{ login: string }>("/auth/invitation", "POST", {
-          token, password, adult_consent: consent,
+          token,
+          password,
+          adult_consent: consent,
         });
         setEmail(result.login);
         setPassword("");
         show(false);
-        setNotice("Сохраните логин для входа на всех устройствах. Восстановление пароля по почте отключено.");
+        setNotice(
+          "Сохраните логин для входа на всех устройствах. Восстановление пароля по почте отключено.",
+        );
       } else if (mode === "register") {
         await api("/auth/register", "POST", {
           email,
@@ -121,9 +133,7 @@ export function AuthView({
         await api("/auth/password-reset/request", "POST", { email });
         setNotice(
           "Если аккаунт зарегистрирован, письмо со ссылкой появится в вашем ящике." +
-            (location.hostname === "localhost"
-              ? " В локальном стенде откройте Mailpit."
-              : ""),
+            (location.hostname === "localhost" ? " В локальном стенде откройте Mailpit." : ""),
         );
       } else {
         const path = {
@@ -132,11 +142,7 @@ export function AuthView({
           reset: "/auth/password-reset/confirm",
           "email-change": "/me/login-email-change/confirm",
         }[mode];
-        await api(
-          path,
-          "POST",
-          mode === "reset" ? { token, password } : { token },
-        );
+        await api(path, "POST", mode === "reset" ? { token, password } : { token });
         setPassword("");
         setNotice(
           mode === "forwarding"
@@ -164,19 +170,31 @@ export function AuthView({
     }
   }
   const mail = ["login", "register", "recover"].includes(mode);
-  if (
-    location.protocol === "file:" ||
-    document.documentElement.dataset.preview === "demo"
-  )
+  if (location.protocol === "file:" || document.documentElement.dataset.preview === "demo")
     return (
       <div className="form">
         <p>
-          Аккаунты и доставка почты доступны в запущенном локальном проекте.
-          Этот файл показывает кабинет на примерах.
+          Аккаунты и доставка почты доступны в запущенном локальном проекте. Этот файл
+          показывает кабинет на примерах.
         </p>
         <a className="btn primary" href="http://localhost:8080">
           Открыть локальный кабинет
         </a>
+      </div>
+    );
+  if (unavailable)
+    return (
+      <div className="form">
+        <p className="notice" role="status">
+          {mode === "recover"
+            ? "Восстановление пароля по почте отключено."
+            : methods.invitation
+              ? "Сейчас зарегистрироваться можно по приглашению. Откройте ссылку из приглашения, чтобы создать аккаунт."
+              : "Регистрация временно закрыта."}
+        </p>
+        <button className="btn primary" type="button" onClick={() => switchMode("login")}>
+          Перейти ко входу
+        </button>
       </div>
     );
   return (
@@ -200,16 +218,10 @@ export function AuthView({
               disabled={busy || timer > 0}
               onClick={resend}
             >
-              {timer
-                ? "Повторная отправка через " + timer + " с"
-                : "Отправить ещё раз"}
+              {timer ? "Повторная отправка через " + timer + " с" : "Отправить ещё раз"}
             </button>
           )}
-          <button
-            type="button"
-            className="btn primary"
-            onClick={() => switchMode("login")}
-          >
+          <button type="button" className="btn primary" onClick={() => switchMode("login")}>
             Перейти ко входу
           </button>
         </>
@@ -248,8 +260,8 @@ export function AuthView({
                 </p>
               ) : (
                 <p className="notice">
-                  <ShieldCheck size={18} /> Подтвердите действие, запрошенное по
-                  ссылке из письма.
+                  <ShieldCheck size={18} /> Подтвердите действие, запрошенное по ссылке из
+                  письма.
                 </p>
               )}
               {["login", "register", "reset", "invitation"].includes(mode) && (
@@ -258,14 +270,10 @@ export function AuthView({
                   <div className="password">
                     <input
                       type={visible ? "text" : "password"}
-                      autoComplete={
-                        mode === "login" ? "current-password" : "new-password"
-                      }
+                      autoComplete={mode === "login" ? "current-password" : "new-password"}
                       value={password}
                       minLength={mode === "login" ? 1 : 12}
-                      placeholder={
-                        mode === "login" ? "Ваш пароль" : "Не менее 12 символов"
-                      }
+                      placeholder={mode === "login" ? "Ваш пароль" : "Не менее 12 символов"}
                       onChange={(e) => setPassword(e.target.value)}
                       required
                     />
@@ -303,9 +311,8 @@ export function AuthView({
                       {mode === "invitation"
                         ? "Служебный логин используется только для входа. Сохраните его вместе с паролем."
                         : "Адрес аккаунта нужен для входа и восстановления доступа."}{" "}
-                      Тексты писем обрабатываются сервером для показа и
-                      пересылки. Не используйте стенд для рассылок или хранения
-                      чувствительной переписки.
+                      Тексты писем обрабатываются сервером для показа и пересылки. Не
+                      используйте стенд для рассылок или хранения чувствительной переписки.
                     </div>
                   )}
                 </>
@@ -334,8 +341,10 @@ export function AuthView({
           </button>
           {!challenge && mode === "login" && methods?.email === false && (
             <p className="notice">
-              {methods.invitation ? "Новый аккаунт можно создать по приглашению." : "Регистрация временно закрыта."}
-              {" "}{methods.inbound_paused && "Письма и коды с сайтов пока не приходят. "}
+              {methods.invitation
+                ? "Новый аккаунт можно создать по приглашению."
+                : "Регистрация временно закрыта."}{" "}
+              {methods.inbound_paused && "Письма и коды с сайтов пока не приходят. "}
               Восстановление по почте отключено.
             </p>
           )}
@@ -350,11 +359,7 @@ export function AuthView({
             </div>
           )}
           {!challenge && ["register", "recover"].includes(mode) && (
-            <button
-              type="button"
-              className="subtle-link"
-              onClick={() => switchMode("login")}
-            >
+            <button type="button" className="subtle-link" onClick={() => switchMode("login")}>
               У меня уже есть аккаунт
             </button>
           )}

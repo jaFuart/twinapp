@@ -15,7 +15,11 @@ def package(dist, destination):
     css_path = re.search(r'href="(/assets/[^"]+\.css)"', html)[1]
     js_path = re.search(r'src="(/assets/[^"]+\.js)"', html)[1]
     css = (dist / css_path.lstrip("/")).read_text(encoding="utf-8")
-    css = css.replace("/private-shield.webp", data_url(dist / "private-shield.webp", "image/webp"))
+    # Inline only local design assets referenced by the compiled stylesheet.
+    for asset in (dist / "iris").iterdir():
+        mime = {".webp": "image/webp", ".woff2": "font/woff2"}.get(asset.suffix)
+        if mime:
+            css = css.replace("/iris/" + asset.name, data_url(asset, mime))
     js = (dist / js_path.lstrip("/")).read_text(encoding="utf-8").replace("</script", "<\\/script")
     js = js.replace('"/mark.svg"', '"' + data_url(dist / "mark.svg", "image/svg+xml") + '"')
     html = re.sub(r'<script type="module"[^>]+></script>', "", html)
@@ -32,4 +36,3 @@ def package(dist, destination):
 
 if __name__ == "__main__":
     package(Path(sys.argv[1]), Path(sys.argv[2]))
-

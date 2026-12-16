@@ -1,0 +1,516 @@
+.pricing .price-grid {
+  max-width: 950px;
+  margin-inline: auto;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  padding-inline: 16px;
+}
+@media (max-width: 700px) {
+  .pricing .price-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+body[data-mode="app"] {
+  overflow: hidden;
+}
+body[data-mode="login"] {
+  background: var(--night);
+}
+.loading-view {
+  min-height: 100dvh;
+  display: grid;
+  place-items: center;
+  text-align: center;
+  padding: 20px;
+}
+.loading-view h1 {
+  font: 400 36px/1.1 var(--serif);
+  margin-bottom: 16px;
+}
+.loading-view p {
+  margin-bottom: 24px;
+}
+.auth-core .form {
+  gap: 17px;
+}
+.auth-core .form label:not(.check) {
+  margin: 0;
+  color: #d7d4e4;
+  font-weight: 450;
+  font-size: 13px;
+  text-indent: 24px;
+}
+.auth-core .form .password {
+  margin-top: 7px;
+}
+.auth-core .form input:not([type="checkbox"]) {
+  background: var(--night2);
+  border: 1px solid #ffffff90;
+  border-radius: 50px;
+  color: #fff;
+  padding: 0 24px;
+  font-size: 16px;
+  font-weight: 420;
+  letter-spacing: -0.02em;
+  height: 54px;
+  text-indent: 0;
+}
+.auth-core .form .password input {
+  padding-right: 56px;
+}
+.auth-core input:not([type="checkbox"]):focus {
+  border-color: var(--shine);
+  box-shadow: 0 0 0 3px #ffffff15;
+}
+.auth-core .form input::placeholder {
+  color: #ffffff91;
+}
+.auth-core .form .password button {
+  color: #ffffffcb;
+  right: 13px;
+}
+.auth-core .form label.check {
+  display: flex;
+  margin: 0 10px;
+  color: #d7d4e4;
+  text-align: left;
+  align-items: flex-start;
+}
+.auth-core .check input[type="checkbox"] {
+  margin-top: 2px;
+}
+.auth-core .form .btn {
+  width: 100%;
+  margin-top: 5px;
+  min-height: 50px;
+  font-weight: 530;
+  font-size: 16px;
+  letter-spacing: -0.03em;
+}
+.auth-core .form a,
+.auth-core .form .subtle-link,
+.auth-core .form-links button,
+.auth-core .form-result svg {
+  color: var(--shine);
+}
+.auth-core .form .btn.primary {
+  color: var(--on-accent);
+}
+.auth-core .form-links {
+  justify-content: center;
+  gap: 12px 30px;
+}
+.auth-core .form .subtle-link {
+  align-self: center;
+}
+.auth-core .error,
+.auth-core .notice,
+.auth-core .form-result,
+.auth-next {
+  background: var(--night2);
+  color: #e3defc;
+  border-radius: 15px;
+  line-height: 1.55;
+}
+.auth-core .error {
+  border: 1px solid #bc9ae4;
+}
+.auth-next {
+  margin: 0 0 16px;
+  padding: 12px 16px;
+  font-size: 14px;
+}
+.auth-core .or {
+  margin-top: 24px;
+}
+.auth-core .auth-hint {
+  color: #c3bcd5;
+}
+.account-list .row {
+  width: 100%;
+  text-align: left;
+}
+.account-list button.row:hover {
+  color: var(--link-ink);
+}
+.mail-status {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  margin: 0 0 18px;
+  font-size: 13px;
+  padding: 11px 15px;
+  line-height: 1.5;
+  border-radius: 15px;
+  background: var(--surface);
+  color: var(--dim);
+}
+.mail-status .icon {
+  color: var(--link-ink);
+  margin-top: 2px;
+}
+.mail-pane .mail-status {
+  margin: 12px;
+  font-size: 12px;
+  padding: 10px 11px;
+}
+.cards-meta {
+  margin-top: 23px;
+  font-size: 12px;
+  color: var(--dim);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+.cards-meta select {
+  max-width: 145px;
+}
+.cards-meta a:hover {
+  color: var(--link-ink);
+  text-decoration: underline;
+}
+.app-search > button {
+  display: inline-flex;
+}
+.demo-sign {
+  min-width: 85px;
+  padding-inline: 6px;
+  justify-content: center;
+}
+.side-bottom .app-btn {
+  position: relative;
+}
+.app-content {
+  overflow-wrap: anywhere;
+}
+.tile-info {
+  max-width: 100%;
+}
+.tile-open .service-logo {
+  flex-shrink: 0;
+}
+.app-content .tile-open {
+  overflow: hidden;
+}
+.card-toolbar h1 {
+  min-width: 0;
+}
+.letter.read-body {
+  gap: 0;
+}
+.letter.read-body .letter-body {
+  border: none;
+  padding: 0;
+  margin-bottom: 16px;
+  font-size: 16px;
+  line-height: 1.66;
+}
+.letter.read-body > .notice,
+.letter.read-body > .sent,
+.letter.read-body .compose,
+.letter.read-body > .detail-actions {
+  margin-top: 24px;
+}
+.letter.read-body > .notice,
+.letter.read-body > .error {
+  font-size: 13px;
+}
+.mail-code {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 9px;
+}
+.mail-code strong {
+  font: inherit;
+  letter-spacing: inherit;
+  user-select: all;
+}
+.mail-code small {
+  font-size: 12px;
+  color: var(--dim);
+}
+.mail-actions .between {
+  gap: 4px;
+}
+.mail-actions .mail-tools {
+  gap: 1px;
+}
+.mail-actions .in-tabs {
+  flex-wrap: wrap;
+  gap: 2px;
+}
+.mail-actions .in-tabs button {
+  font-size: 12px;
+  padding: 8px 9px;
+}
+.mail-criteria {
+  display: flex;
+  gap: 6px;
+  margin-top: 12px;
+}
+.mail-criteria select {
+  padding: 7px;
+  background: var(--surface);
+  border-radius: 8px;
+  font-size: 12px;
+  flex: 1;
+}
+.mail-actions .mail-tools [aria-expanded="true"] {
+  background: var(--selected);
+}
+.load-more {
+  display: flex;
+  margin: 12px auto;
+}
+.inside .box {
+  min-width: 0;
+}
+.inside .box .dash-row {
+  overflow-wrap: anywhere;
+}
+.inside .box .dash-row small {
+  flex-shrink: 0;
+}
+.gauge-box .meter small {
+  white-space: nowrap;
+  font-size: 5.7cqw;
+}
+.recent-masks,
+.settings-footer {
+  margin-top: 20px;
+}
+.settings-stack > .box {
+  margin: 0;
+}
+.settings-stack pre {
+  overflow-wrap: anywhere;
+}
+.settings .in-tabs {
+  flex-wrap: wrap;
+}
+.sheet {
+  overflow: auto;
+  overflow-wrap: anywhere;
+}
+.sheet-heading {
+  margin-bottom: 20px;
+  font-size: 21px;
+  letter-spacing: -0.035em;
+}
+.sheet-box .identity-title h2 {
+  font-size: 21px;
+  letter-spacing: -0.04em;
+  font-weight: 570;
+  line-height: 1.22;
+}
+.sheet-box .address-box code {
+  font: inherit;
+  overflow-wrap: anywhere;
+  user-select: all;
+}
+.sheet-box .value-wrap button,
+.sheet-box button.value-wrap {
+  text-align: left;
+}
+.sheet-box button.value-wrap > .icon {
+  margin-inline: 6px;
+  color: var(--dim);
+}
+.sheet-box .detail {
+  padding-bottom: 18px;
+}
+.sheet-box .detail .toggle-row:first-child {
+  border-top: none;
+  padding-top: 0;
+}
+.sheet-box .detail .toggle-row strong {
+  font-weight: 500;
+}
+.sheet-box .detail .toggle-row small {
+  font-weight: 390;
+}
+.sheet-box .expandable p,
+.expandable details > p {
+  margin-bottom: 15px;
+}
+.sheet-box .notes form,
+.notes form {
+  margin-top: 10px;
+}
+.sheet-box .contact-sections {
+  flex-wrap: wrap;
+  gap: 1px;
+}
+.sheet-box .contact-sections button {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+.sheet-box .contact-sections button svg {
+  flex: none;
+}
+.sheet-box .sheet-sub .chip-btn {
+  flex: none;
+}
+.sheet .status {
+  margin-top: 1px;
+}
+.sheet .code-box .subtle {
+  overflow-wrap: anywhere;
+  max-width: 100%;
+}
+.sheet-bar .app-btn {
+  min-height: 33px;
+  padding: 7px 14px;
+  font-size: 13px;
+}
+.modal > p.dlg-desc {
+  overflow-wrap: anywhere;
+}
+.modal .chrome-import {
+  padding: 0;
+}
+.modal .chrome-import-note,
+.share-result,
+.vault-key,
+.vault-management,
+.lab-history li {
+  background: var(--soft);
+}
+.modal .chrome-import-issue,
+.modal .error {
+  color: #71336f;
+}
+.share-option input[type="checkbox"],
+.chrome-import-row input,
+.vault-check input {
+  accent-color: var(--accent);
+}
+.modal .vault-area,
+.modal .vault-area label,
+.vault-history,
+.sheet-box .form {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.modal .vault-unlocked,
+.modal .vault-management,
+.modal .vault-management + p {
+  margin: 0 0 12px;
+}
+.modal .extension-settings {
+  padding: 0;
+  border: none;
+}
+.info-modal .extension-settings h2 {
+  font-size: 16px;
+}
+.studio-button {
+  display: grid;
+}
+@media (min-width: 861px) {
+  .app-content:not(.mailroom) {
+    padding-bottom: 92px;
+  }
+}
+@media (max-width: 860px) {
+  .app-search > button {
+    display: none;
+  }
+  .demo-avatar {
+    position: relative;
+  }
+  .demo-avatar:after {
+    content: "Демо";
+    position: absolute;
+    bottom: -6px;
+    background: var(--soft);
+    color: var(--link-ink);
+    padding: 2px 3px;
+    font-size: 10px;
+    font-weight: 550;
+    border-radius: 20px;
+    letter-spacing: -0.02em;
+  }
+}
+@media (max-width: 700px) {
+  .mail-actions h1 {
+    font-size: 20px;
+  }
+  .mail-actions .in-tabs button {
+    font-size: 12px;
+    padding: 7px 8px;
+  }
+  .letter.read-body .letter-body {
+    font-size: 15px;
+  }
+  .mail-actions .mail-tools button {
+    width: 29px;
+    height: 29px;
+  }
+  .sheet-box .contact-sections button {
+    padding-inline: 9px;
+  }
+  .sheet .share-panel .share-create,
+  .sheet .share-panel .share-result,
+  .sheet .share-links,
+  .sheet .share-panel,
+  .sheet .lab-history,
+  .sheet .phone-lab {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .box .dash-row .code-line {
+    font-size: 15px;
+    padding: 10px;
+    gap: 6px;
+  }
+  .box .dash-row .mail-code {
+    max-width: 45%;
+  }
+  .inside .row.wrap {
+    gap: 9px;
+  }
+  .card-toolbar .row {
+    flex: none;
+  }
+  .app-content .cards-meta {
+    margin-bottom: 20px;
+  }
+  .app-content .empty {
+    min-height: 42vh;
+  }
+}
+@media (max-width: 450px) {
+  .contact-sections button svg {
+    display: none;
+  }
+  .sheet .sheet-box .contact-sections button {
+    padding-inline: 9px;
+    font-size: 12px;
+  }
+  .sheet .contact-sections {
+    justify-content: space-between;
+  }
+  .app-header .app-search input {
+    font-size: 13px;
+    width: 100%;
+  }
+  .account-list .row {
+    font-size: 14px;
+  }
+  .settings .dash-row {
+    flex-wrap: wrap;
+  }
+  .settings .dash-row .grow {
+    min-width: 115px;
+  }
+  .settings .box .dash-row .app-btn {
+    white-space: normal;
+  }
+  .mail-criteria select {
+    min-width: 0;
+  }
+}

@@ -212,7 +212,7 @@ def run():
                     cabinet.get_by_role("button", name="Обновить").click()
                     cabinet.wait_for_timeout(350)
                 cabinet.get_by_text(TITLE, exact=True).click()
-                expect(cabinet.get_by_text(re.compile("Добро пожаловать! Это письмо отправлено"))).to_be_visible()
+                expect(cabinet.locator(".letter-body").get_by_text(re.compile("Добро пожаловать! Это письмо отправлено"))).to_be_visible()
                 code = cabinet.locator(".mail-code strong").inner_text()
                 assert re.fullmatch(r"[0-9]{6}", code)
                 shop.get_by_label("Код из письма").fill(code)
@@ -251,6 +251,7 @@ def run():
             expect(shop.get_by_label("Электронная почта")).to_have_value("")
             cabinet = ctx.new_page()
             cabinet.goto(CABINET + "/#/settings")
+            cabinet.get_by_role("button", name="Данные", exact=True).click()
             cabinet.get_by_role("button", name="Отозвать доступ").click()
             expect(cabinet.get_by_text("Доступ расширения отозван")).to_be_visible()
             shop.bring_to_front()
@@ -264,4 +265,3 @@ def run():
 
 if __name__ == "__main__":
     run()
-
