@@ -1524,7 +1524,9 @@ body:is([data-mode="site"], [data-mode="plans"], [data-mode="feature"]) #view {
   transform: scale(1.09);
 }
 .people {
+  --portrait-inner: 15.5%;
   padding: clamp(82px, 8vw, 130px) 0 0;
+  margin-inline: 10px;
   position: relative;
   text-align: center;
 }
@@ -1555,24 +1557,24 @@ body:is([data-mode="site"], [data-mode="plans"], [data-mode="feature"]) #view {
   height: 100%;
 }
 .face-0 {
-  top: 29%;
-  left: 6%;
+  top: 33%;
+  left: 5%;
 }
 .face-0 .pic {
   background-size: 480%;
   background-position: 8% 8%;
 }
 .face-1 {
-  top: 7%;
-  left: 17%;
+  top: 14%;
+  left: calc(var(--portrait-inner) - 1.5%);
 }
 .face-1 .pic {
   background-size: 460%;
   background-position: 76% 3%;
 }
 .face-2 {
-  top: 65%;
-  left: 2%;
+  top: 63%;
+  left: 3.25%;
 }
 .face-2 .pic {
   background-size: 425%;
@@ -1581,7 +1583,7 @@ body:is([data-mode="site"], [data-mode="plans"], [data-mode="feature"]) #view {
 .face-3 {
   --portrait-delay: 0.2s;
   top: 54%;
-  left: 18%;
+  left: var(--portrait-inner);
 }
 .face-3 .pic {
   background-size: 480%;
@@ -1589,7 +1591,7 @@ body:is([data-mode="site"], [data-mode="plans"], [data-mode="feature"]) #view {
 }
 .face-4 {
   --portrait-delay: 0.9s;
-  top: 15%;
+  top: 19%;
   right: 5%;
 }
 .face-4 .pic {
@@ -1598,8 +1600,8 @@ body:is([data-mode="site"], [data-mode="plans"], [data-mode="feature"]) #view {
 }
 .face-5 {
   --portrait-delay: 1.1s;
-  top: 33%;
-  right: 18%;
+  top: 34%;
+  right: var(--portrait-inner);
 }
 .face-5 .pic {
   background-size: 670%;
@@ -1607,8 +1609,8 @@ body:is([data-mode="site"], [data-mode="plans"], [data-mode="feature"]) #view {
 }
 .face-6 {
   --portrait-delay: 1.4s;
-  top: 64%;
-  right: 3%;
+  top: 58%;
+  right: 3.25%;
 }
 .face-6 .pic {
   background-size: 450%;
@@ -1616,17 +1618,21 @@ body:is([data-mode="site"], [data-mode="plans"], [data-mode="feature"]) #view {
 }
 .face-7 {
   --portrait-delay: 0.5s;
-  top: 71%;
-  right: 19%;
+  top: 66%;
+  right: calc(var(--portrait-inner) - 1.5%);
 }
 .face-7 .pic {
   background-size: 630%;
   background-position: 36% 73%;
 }
 @media (min-width: 921px) {
+  .people,
   .numbers-grid {
     max-width: min(91%, 1246px);
     margin-inline: auto;
+  }
+  .face {
+    width: min(5.82%, 67px);
   }
 }
 .numbers-grid > div {
@@ -2397,14 +2403,8 @@ body:is([data-mode="site"], [data-mode="plans"], [data-mode="feature"]) #view {
   }
 }
 @media (max-width: 885px) {
-  .face-5 {
-    right: 11%;
-  }
-  .face-3 {
-    left: 11%;
-  }
-  .face-7 {
-    right: 14%;
+  .people {
+    --portrait-inner: 11.5%;
   }
 }
 @media (max-width: 700px) {
@@ -2670,7 +2670,10 @@ body:is([data-mode="site"], [data-mode="plans"], [data-mode="feature"]) #view {
     width: calc(9% - 12px);
   }
   .people {
-    padding: 70px 16px 0;
+    --portrait-inner: max(36%, 50% - 60px);
+    --portrait-outer: max(17%, 50% - 144px);
+    --portrait-button: max(14%, 50% - 116px);
+    padding: 70px 6px 0;
   }
   .people .title {
     font-size: clamp(24px, 6vw, 34px);
@@ -2679,28 +2682,34 @@ body:is([data-mode="site"], [data-mode="plans"], [data-mode="feature"]) #view {
   }
   .face {
     --portrait-rise: -8px;
-    width: min(8.15%, 36px);
+    width: min(8.6%, 36px);
     top: 12%;
-    left: 10%;
+    inset-inline: auto;
+  }
+  .face-0 {
+    left: var(--portrait-outer);
   }
   .face-1 {
-    left: 34%;
-    top: 6%;
-  }
-  .face-2 {
-    left: 57%;
-  }
-  .face-3 {
-    left: 80%;
+    left: var(--portrait-inner);
     top: 8%;
   }
+  .face-2 {
+    right: var(--portrait-inner);
+  }
+  .face-3 {
+    right: var(--portrait-outer);
+    top: 10%;
+  }
+  .face-4,
+  .face-5 {
+    top: auto;
+    bottom: 0;
+  }
   .face-4 {
-    left: 82%;
-    top: 77%;
+    right: var(--portrait-button);
   }
   .face-5 {
-    left: 9%;
-    top: 77%;
+    left: var(--portrait-button);
   }
   .face-6,
   .face-7 {
