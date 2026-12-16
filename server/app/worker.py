@@ -1,5 +1,6 @@
 """Runs the local mail spool, durable outbox and bounded retention sweep."""
 import logging
+import os
 import time
 from email import policy
 from email.headerregistry import Address
@@ -13,7 +14,8 @@ from .core import ALIAS_DOMAIN, PUBLIC_URL, digest, now, open_seal, uid
 from .db import SessionLocal
 from .mail_mime import canonical_address
 from .mail_models import MailForwardMarker, MailReference, MailReplyRequest, MailSpool
-from .mail_service import DAY, blocked, internal_contact, materialize, mvalue, outbound_paused, personal
+from .mail_returns import return_hash
+from .mail_service import DAY, blocked, internal_contact, materialize, mvalue, outbound_paused, personal, set_delivery_state
 from .mail_submission import smtp_submit
 from .models import Delivery, Identity, Message, User
 
@@ -89,14 +91,6 @@ def build_payload(db, delivery):
     return envelope_from, recipient, message
 
 
-def _set_state(db, delivery, state):
-    delivery.state = state
-    if delivery.kind == "reply":
-        item = db.get(Message, delivery.message_id)
-        if item:
-            item.state = state
-
-
 def submit_one(sessions=SessionLocal, submit=smtp_submit):
     with sessions() as db:
         stamp = now()
@@ -105,7 +99,7 @@ def submit_one(sessions=SessionLocal, submit=smtp_submit):
             Delivery.state == "submitting", Delivery.next_attempt_at <= stamp).limit(100)
             .with_for_update(skip_locked=True)).all()
         for item in expired:
-            _set_state(db, item, "unknown_after_submit")
+            set_delivery_state(db, item, "unknown_after_submit")
         job = db.scalar(select(Delivery).where(
             Delivery.state.in_(["queued", "deferred"]), Delivery.next_attempt_at <= stamp)
             .order_by(Delivery.created_at, Delivery.id).limit(1).with_for_update(skip_locked=True))
@@ -114,17 +108,19 @@ def submit_one(sessions=SessionLocal, submit=smtp_submit):
             return False
         payload = build_payload(db, job)
         if not payload or stamp - job.created_at > 5 * DAY:
-            _set_state(db, job, "cancelled" if not payload else "failed")
+            set_delivery_state(db, job, "cancelled" if not payload else "failed")
             db.commit()
             return True
+        if os.getenv("UKRYTIE_DIRECT_MAIL") == "1":
+            job.return_hash = return_hash(payload[0])
         job.attempts += 1
         job.next_attempt_at = stamp + 120
-        _set_state(db, job, "submitting")
+        set_delivery_state(db, job, "submitting")
         job_id = job.id
         db.commit()
     state, invalid_recipient = submit(payload)
     with sessions() as db:
-        job = db.get(Delivery, job_id)
+        job = db.get(Delivery, job_id, with_for_update=True)
         if not job or job.state != "submitting":
             return True
         if state == "deferred":
@@ -142,7 +138,7 @@ def submit_one(sessions=SessionLocal, submit=smtp_submit):
                                      conversation_id=item.conversation_id, created_at=now()))
         if state == "accepted_by_provider" and job.kind == "forward":
             db.add(MailForwardMarker(wire_digest=digest(str(payload[2]["Message-ID"])), delivery_id=job.id))
-        _set_state(db, job, state)
+        set_delivery_state(db, job, state)
         db.commit()
     return True
 

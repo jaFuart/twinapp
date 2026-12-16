@@ -33,7 +33,7 @@ def personal(db_user, field):
 
 def internal_contact(address):
     domain = (address or "").rpartition("@")[2].lower()
-    return domain in {ALIAS_DOMAIN, f"notify.{ALIAS_DOMAIN}", f"bounce.{ALIAS_DOMAIN}"}
+    return domain == ALIAS_DOMAIN or domain.endswith("." + ALIAS_DOMAIN)
 
 
 def blocked(db, identity_id, sender):
@@ -143,6 +143,14 @@ def message_record(owner_id, identity_id, conversation_id, sender, subject, body
     return Message(id=mid, user_id=owner_id, identity_id=identity_id, conversation_id=conversation_id,
                    sender=seal(sender, f"message:{mid}:sender"), subject=seal(subject, f"message:{mid}:subject"),
                    body_text=seal(body, f"message:{mid}:body_text"), **kwargs)
+
+
+def set_delivery_state(db, delivery, state):
+    delivery.state = state
+    if delivery.kind == "reply":
+        item = db.get(Message, delivery.message_id)
+        if item:
+            item.state = state
 
 
 def new_delivery(db, user_id, message_id, kind, recipient):

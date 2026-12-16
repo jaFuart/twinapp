@@ -402,3 +402,78 @@ def test_temporary_and_ambiguous_submission(box):
     assert not submit_one(sessions, lambda _: pytest.fail("Неоднозначная отправка повторена"))
     with sessions() as db:
         assert db.scalar(select(Delivery)).state == "unknown_after_submit"
+
+
+def delivery_report(recipient, action="failed", status="5.1.1"):
+    raw = (
+        "From: Mail Delivery System <postmaster@recipient.test>\n"
+        "Subject: Delivery status notification\n"
+        "MIME-Version: 1.0\n"
+        "Content-Type: multipart/report; report-type=delivery-status; boundary=report\n\n"
+        "--report\nContent-Type: text/plain\n\nUndelivered mail\n"
+        "--report\nContent-Type: message/delivery-status\n\n"
+        "Reporting-MTA: dns; mx.recipient.test\n\n"
+        f"Final-Recipient: rfc822; {recipient}\nAction: {action}\nStatus: {status}\n\n"
+        "--report--\n"
+    )
+    return raw.replace("\n", "\r\n").encode("ascii")
+
+
+def test_direct_return_path_is_opaque_and_scoped(box, monkeypatch):
+    from app.mail_returns import return_hash
+
+    sessions, owner, identity = box
+    monkeypatch.setenv("UKRYTIE_DIRECT_MAIL", "1")
+    with sessions.begin() as db:
+        db.get(Identity, identity).forwarding_enabled = False
+    source = accept_and_read(sessions, sample())
+    with sessions() as db:
+        result = queue_reply(db, owner, source.id, "Спасибо!", "reply-for-dsn")
+    sent = []
+
+    def accept(payload):
+        sent.append(payload)
+        return "accepted_by_provider", False
+
+    assert submit_one(sessions, accept)
+    address = sent[0][0]
+    job_id = result["delivery_id"]
+    assert owner not in address and job_id not in address
+    with sessions() as db:
+        assert db.get(Delivery, job_id).return_hash == return_hash(address)
+    with listener(Handler(sessions), inbound=True) as port:
+        with smtplib.SMTP("127.0.0.1", port, timeout=5, local_hostname="mx.recipient.test") as smtp:
+            report = delivery_report(SHOP)
+            for sender, target in [(SHOP, address), ("", f"b-{'a' * 32}@bounce.{ALIAS_DOMAIN}")]:
+                with pytest.raises(smtplib.SMTPRecipientsRefused):
+                    smtp.sendmail(sender, target, report)
+            for invalid in [delivery_report(OWNER), delivery_report(SHOP, "delayed", "4.2.0"),
+                            delivery_report(SHOP, "failed", "4.2.0"), b"Subject: failed\r\n\r\n5.1.1",
+                            report.replace(b"Action:", b"Action: delivered\r\nAction:")]:
+                assert smtp.sendmail("", address, invalid) == {}
+            with sessions() as db:
+                assert db.get(Delivery, job_id).state == "accepted_by_provider"
+            assert smtp.sendmail("", address, report) == {}
+            with pytest.raises(smtplib.SMTPRecipientsRefused):
+                smtp.sendmail("", address, report)
+    with sessions() as db:
+        job = db.get(Delivery, job_id)
+        assert job.state == "bounced" and db.get(Message, job.message_id).state == "bounced"
+        assert not db.scalar(select(MailSpool))
+        assert len(db.scalars(select(Message)).all()) == 2
+
+
+def test_return_cannot_race_a_successful_submit(box, monkeypatch):
+    sessions, _, _ = box
+    monkeypatch.setenv("UKRYTIE_DIRECT_MAIL", "1")
+    accept_and_read(sessions, sample())
+
+    def immediate_return(payload):
+        sender, target, _ = payload
+        Handler(sessions).store([sender], delivery_report(target), "", "", "")
+        return "accepted_by_provider", False
+
+    assert submit_one(sessions, immediate_return)
+    with sessions() as db:
+        job = db.scalar(select(Delivery))
+        assert job.kind == "forward" and job.state == "bounced"

@@ -1,0 +1,39 @@
+services:
+  worker:
+    environment: {UKRYTIE_SMTP_CA: /qa-ca/ca.pem}
+    volumes:
+      - ${UKRYTIE_DEPLOY_DIR}/qa-ca:/qa-ca:ro
+  web:
+    ports: !reset []
+    networks: !override
+      web_edge: {aliases: [app.qa.example.org]}
+  mx:
+    ports: !reset []
+    networks: !override
+      private: {}
+      scan: {}
+      mx_edge: {aliases: [mx.qa.example.org]}
+  clamav:
+    entrypoint: ["clamd","--foreground=true","--config-file=/etc/clamav/clamd.conf"]
+    volumes: !override []
+  submission:
+    volumes:
+      - ${UKRYTIE_DEPLOY_DIR}/qa-ca/ca.pem:/etc/ssl/certs/ca-certificates.crt:ro
+      - ${UKRYTIE_DEPLOY_DIR}/test-exim.template:/opt/exim.conf.template:ro
+  test:
+    build: {context: ./infra/public/submission/qa}
+    entrypoint: ["python3","-u","/qa/e2e.py"]
+    volumes:
+      - ./infra/public/submission/qa/e2e.py:/qa/e2e.py:ro
+      - ${UKRYTIE_DEPLOY_DIR}/test-dns.txt:/qa/dns.txt:ro
+      - ${UKRYTIE_DEPLOY_DIR}/qa-ca:/qa-ca:ro
+      - ${UKRYTIE_DEPLOY_DIR}/collector-tls:/collector-tls:ro
+    networks:
+      mx_edge: {}
+      web_edge: {}
+      smtp_egress: {aliases: [sink.qa.example.org]}
+networks:
+  web_edge: {internal: true}
+  mx_edge: {internal: true}
+  smtp_egress: {internal: true}
+  scanner_dns: {internal: true}

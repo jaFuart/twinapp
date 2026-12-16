@@ -12,6 +12,7 @@ from sqlalchemy.exc import SQLAlchemyError
 from .core import ALIAS_DOMAIN, PRODUCTION
 from .db import SessionLocal
 from .mail_mime import MAX_MIME
+from .mail_returns import check_return, is_return, record_return
 from .mail_service import HELP_ADDRESS, SMTPRefusal, accept_envelope, rcpt_identity
 
 
@@ -19,10 +20,12 @@ class Handler:
     def __init__(self, sessions=SessionLocal):
         self.sessions = sessions
 
-    def check_recipient(self, address):
+    def check_recipient(self, address, sender=None):
         if address.lower() == HELP_ADDRESS:
             return
         with self.sessions() as db:
+            if is_return(address):
+                return check_return(db, address, sender)
             rcpt_identity(db, address)
 
     def store(self, addresses, raw, sender, peer, helo):
@@ -34,13 +37,19 @@ class Handler:
             from .mail_scan import content_verdict
             reason = content_verdict(raw)
         with self.sessions() as db:
+            if any(is_return(address) for address in addresses):
+                if len(addresses) == 1 and not reason:
+                    record_return(db, addresses[0], sender, raw)
+                return
             return accept_envelope(db, addresses, raw, sender, peer, helo, scan_reason=reason)
 
     async def handle_RCPT(self, server, session, envelope, address, rcpt_options):
         if len(envelope.rcpt_tos) >= 20:
             return "452 4.5.3 Recipient limit exceeded"
+        if envelope.rcpt_tos and (is_return(address) or is_return(envelope.rcpt_tos[0])):
+            return "452 4.5.3 Separate transaction required"
         try:
-            await asyncio.to_thread(self.check_recipient, address)
+            await asyncio.to_thread(self.check_recipient, address, envelope.mail_from)
         except SMTPRefusal as exc:
             return exc.response
         except SQLAlchemyError:

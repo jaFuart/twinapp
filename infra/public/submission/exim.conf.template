@@ -1,0 +1,115 @@
+# Authenticated submission only. The public MX is a separate, inbound-only service.
+keep_environment =
+primary_hostname = @MXHOST@
+qualify_domain = @DOMAIN@
+daemon_smtp_ports = 587
+disable_ipv6 = true
+pid_file_path = /run/submission/exim.pid
+spool_directory = /var/spool/exim4
+log_file_path = /var/log/exim4/%slog
+log_selector = -rejected_header -received_recipients -subject -queue_run +tls_cipher
+smtp_banner = $primary_hostname ESMTP
+smtp_accept_max = 12
+smtp_accept_max_per_host = 8
+smtp_receive_timeout = 60s
+smtp_enforce_sync = true
+recipients_max = 1
+message_size_limit = 10M
+received_header_text = Received: by $primary_hostname with ESMTPSA; $tod_full
+tls_advertise_hosts = *
+tls_certificate = /run/submission/cert.pem
+tls_privatekey = /run/submission/key.pem
+tls_require_ciphers = NORMAL:-VERS-ALL:+VERS-TLS1.2:+VERS-TLS1.3
+acl_smtp_mail = check_mail
+acl_smtp_rcpt = check_rcpt
+acl_smtp_data = check_data
+timeout_frozen_after = 1d
+ignore_bounce_errors_after = 1h
+bounce_return_body = false
+bounce_return_message = false
+domainlist local_names = @DOMAIN@ : *.@DOMAIN@
+
+begin acl
+
+check_mail:
+  require encrypted = *
+          message = STARTTLS required
+  require authenticated = *
+          message = Authentication required
+  require sender_domains = bounce.@DOMAIN@
+          condition = ${if match{$sender_address_local_part}{\N^b-[0-9a-f]{32}$\N}}
+          message = Invalid return path
+  accept
+
+check_rcpt:
+  deny    domains = +local_names
+          message = Internal recipient
+  deny    condition = ${if >{$rcpt_count}{1}}
+          message = One recipient per transaction
+  require verify = recipient
+          message = Unroutable recipient
+  accept
+
+check_data:
+  require verify = header_syntax
+  require condition = ${if eq{${listcount:${addresses:$h_from:}}}{1}}
+          condition = ${if match_domain{${domain:${address:$h_from:}}}{@DOMAIN@ : notify.@DOMAIN@}}
+          message = Invalid sender
+  deny    condition = ${if or {{def:h_bcc:}{def:h_cc:}{def:h_dkim-signature:}}}
+          message = Unsupported headers
+  accept
+
+begin routers
+
+local_error:
+  driver = manualroute
+  domains = bounce.@DOMAIN@
+  senders = :
+  route_list = * ingress byname
+  transport = report_smtp
+  no_more
+
+direct:
+  driver = dnslookup
+  domains = ! +local_names
+  ignore_target_hosts = 0.0.0.0/8 : 10.0.0.0/8 : 100.64.0.0/10 : 127.0.0.0/8 : \
+    169.254.0.0/16 : 172.16.0.0/12 : 192.0.0.0/24 : 192.0.2.0/24 : 192.88.99.0/24 : \
+    192.168.0.0/16 : 198.18.0.0/15 : 198.51.100.0/24 : 203.0.113.0/24 : 224.0.0.0/3
+  self = fail
+  transport = signed_smtp
+  no_more
+
+begin transports
+
+report_smtp:
+  driver = smtp
+  port = 2525
+  max_rcpt = 1
+
+signed_smtp:
+  driver = smtp
+  max_rcpt = 1
+  connect_timeout = 15s
+  hosts_require_tls = *
+  tls_verify_hosts = *
+  tls_verify_certificates = /etc/ssl/certs/ca-certificates.crt
+  tls_sni = $host
+  dkim_domain = @DOMAIN@
+  dkim_selector = twin1
+  dkim_private_key = /run/submission/dkim.pem
+  dkim_canon = relaxed
+  dkim_hash = sha256
+  dkim_strict = true
+
+begin retry
+* * F,30m,2m; G,2h,5m,1.5; F,12h,30m
+
+begin authenticators
+
+worker_plain:
+  driver = plaintext
+  public_name = PLAIN
+  server_advertise_condition = ${if def:tls_in_cipher}
+  server_prompts = :
+  server_condition = ${if and {{def:tls_in_cipher}{eq{$auth1}{}}{eq{$auth2}{@USERNAME@}}{eq{${lc:${sha256:$auth3}}}{@DIGEST@}}}}
+  server_set_id = worker

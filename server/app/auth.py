@@ -16,7 +16,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from .core import (
-    ALIAS_DOMAIN, PUBLIC_URL, digest, fail, inbound_paused, normalize_email, now, open_seal,
+    PUBLIC_URL, digest, fail, inbound_paused, normalize_email, now, open_seal,
     outbound_paused, password_hash, password_matches, seal, uid,
 )
 from .db import get_db
@@ -101,6 +101,15 @@ def lookup_user(db, email, lock=False):
 
 
 PILOT_SUFFIX = "@login.twin.invalid"
+
+
+def external_mailbox(raw, error="INVALID_EMAIL"):
+    from .mail_service import internal_contact
+
+    address = normalize_email(raw)
+    if address.endswith(PILOT_SUFFIX) or internal_contact(address):
+        fail(422, error, "Укажите внешний почтовый ящик, на который придёт письмо с подтверждением")
+    return address
 
 
 def invitations_enabled():
@@ -276,9 +285,7 @@ def register(body: Registration, request: Request, db: Session = Depends(get_db)
     rate(db, "register", peer(request), 12, 3600)
     if not body.adult_consent:
         fail(422, "CONSENT_REQUIRED", "Для участия в пилоте подтвердите совершеннолетие")
-    email = normalize_email(body.email)
-    if email.endswith(PILOT_SUFFIX):
-        fail(422, "INVALID_EMAIL", "Укажите свой внешний почтовый ящик")
+    email = external_mailbox(body.email)
     target_hash = password_hash(body.password)
     if not lookup_user(db, email):
         ident = uid()
@@ -518,10 +525,7 @@ def forwarding(user: User = Depends(current_user), db: Session = Depends(get_db)
 def new_forwarding(body: Email, user: User = Depends(current_user), db: Session = Depends(get_db)):
     require_outbound()
     rate(db, "forwarding", user.id, 4, 3600)
-    address = normalize_email(body.email)
-    from .mail_service import internal_contact
-    if internal_contact(address):
-        fail(422, "INVALID_RECIPIENT", "Укажите свой внешний почтовый ящик")
+    address = external_mailbox(body.email, "INVALID_RECIPIENT")
     mail_challenge(db, user, address, "forwarding", "forwarding", "Подтвердите адрес для пересылки из Твина")
     db.commit()
     return {"pending_address": address}
@@ -550,7 +554,7 @@ def remove_forwarding(user: User = Depends(current_user), db: Session = Depends(
 @router.post("/me/login-email-change", status_code=202)
 def change_email(body: Email, user: User = Depends(stepped_user), db: Session = Depends(get_db)):
     require_outbound()
-    email = normalize_email(body.email)
+    email = external_mailbox(body.email)
     rate(db, "change-email", user.id, 3, 3600)
     if not lookup_user(db, email):
         mail_challenge(db, user, email, "email_change", "email-change", "Подтвердите новую почту для входа")

@@ -1,0 +1,53 @@
+# Replaces receive-only.yaml when the server is allowed to deliver SMTP directly.
+# Compose does not publish submission to the Internet, even in direct mode.
+services:
+  mx:
+    environment:
+      UKRYTIE_DIRECT_MAIL: "1"
+  ingress:
+    networks: !override [private, scan, submission_reports]
+  worker:
+    networks: !override [private, submission_internal]
+    environment:
+      UKRYTIE_DIRECT_MAIL: "1"
+      UKRYTIE_SMTP_HOST: ${UKRYTIE_MX_HOST:?MX hostname required}
+      UKRYTIE_SMTP_PORT: "587"
+      UKRYTIE_SMTP_ALLOWED_ENDPOINT: "${UKRYTIE_MX_HOST:?MX hostname required}:587"
+    depends_on:
+      submission: {condition: service_healthy}
+  submission:
+    build: {context: ./infra/public/submission}
+    restart: unless-stopped
+    init: true
+    stop_grace_period: 45s
+    environment:
+      UKRYTIE_ALIAS_DOMAIN: ${UKRYTIE_ALIAS_DOMAIN:?alias domain required}
+      UKRYTIE_MX_HOST: ${UKRYTIE_MX_HOST:?MX hostname required}
+    secrets: [smtp_username, smtp_password, submission_dkim]
+    volumes:
+      - ${UKRYTIE_DEPLOY_DIR:?deployment directory required}/mx-tls:/mx-tls:ro
+      - submission_queue:/var/spool/exim4
+    tmpfs:
+      - /run/submission:mode=0750,size=1m
+      - /var/log/exim4:mode=0750,size=32m
+    networks:
+      submission_internal:
+        aliases: ["${UKRYTIE_MX_HOST:?MX hostname required}"]
+      submission_reports: {}
+      smtp_egress: {}
+    healthcheck:
+      test: ["CMD", "sh", "/opt/health.sh"]
+      interval: 30s
+      timeout: 8s
+      retries: 3
+      start_period: 15s
+
+secrets:
+  smtp_username: {file: "${UKRYTIE_DEPLOY_DIR:?deployment directory required}/submission/username"}
+  smtp_password: {file: "${UKRYTIE_DEPLOY_DIR:?deployment directory required}/submission/password"}
+  submission_dkim: {file: "${UKRYTIE_DEPLOY_DIR:?deployment directory required}/submission/dkim.pem"}
+networks:
+  submission_internal: {internal: true}
+  submission_reports: {internal: true}
+volumes:
+  submission_queue: {}

@@ -158,6 +158,10 @@ class Message(Base):
 
 class Delivery(Base):
     __tablename__ = "deliveries"
+    __table_args__ = (Index("ux_delivery_return_hash", "return_hash", unique=True,
+                            postgresql_where=text("return_hash IS NOT NULL"),
+                            sqlite_where=text("return_hash IS NOT NULL")),)
+    return_hash: Mapped[str | None] = mapped_column(String(64))
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=uid)
     user_id: Mapped[str] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
     message_id: Mapped[str | None] = mapped_column(ForeignKey("messages.id", ondelete="CASCADE"), index=True)

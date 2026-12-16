@@ -13,3 +13,11 @@ with engine.begin() as connection:
     """))
     connection.execute(text("GRANT SELECT ON mx_active_aliases TO mail_lookup"))
 
+    connection.execute(text("""
+        CREATE OR REPLACE VIEW mx_active_returns AS
+        SELECT return_hash FROM deliveries
+        WHERE return_hash IS NOT NULL
+          AND state IN ('submitting', 'unknown_after_submit', 'accepted_by_provider')
+          AND created_at > EXTRACT(EPOCH FROM CURRENT_TIMESTAMP)::bigint - 604800
+    """))
+    connection.execute(text("GRANT SELECT ON mx_active_returns TO mail_lookup"))
