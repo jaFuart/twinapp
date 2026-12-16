@@ -316,6 +316,9 @@ function Hero({ scan, create }: QuickProps) {
 }
 function Risks(quick: QuickProps) {
   const [active, setActive] = useState(-1);
+  function closeCard(index: number) {
+    setActive((current) => (current === index ? -1 : current));
+  }
   return (
     <section className="risks">
       <div className="frame">
@@ -334,23 +337,36 @@ function Risks(quick: QuickProps) {
             <button
               key={title}
               className="risk"
-              onClick={() => setActive(active === i ? -1 : i)}
+              type="button"
+              onPointerEnter={(event) => {
+                if (event.pointerType === "mouse" && window.matchMedia("(any-hover: hover)").matches)
+                  setActive(i);
+              }}
+              onPointerLeave={(event) => {
+                if (event.pointerType === "mouse") closeCard(i);
+              }}
+              onClick={() => setActive((current) => (current === i ? -1 : i))}
+              onBlur={() => closeCard(i)}
+              onKeyDown={(event) => {
+                if (event.key === "Escape") closeCard(i);
+              }}
+              aria-label={title}
               aria-expanded={active === i}
+              aria-controls={`risk-detail-${i}`}
+              aria-describedby={active === i ? `risk-detail-${i}` : undefined}
             >
               <div className="risk-picture" aria-hidden="true">
                 <RiskArt index={i} />
               </div>
               <div className="risk-info">
                 <h3 className="serif">{title}</h3>
-                <div className="expander">
+                <div className="expander" id={`risk-detail-${i}`} aria-hidden={active !== i}>
                   <p>
                     <b>{strong}</b> {copy}
                   </p>
                 </div>
               </div>
-              <i className="round">
-                <Icon name={active === i ? "X" : "Plus"} size={24} />
-              </i>
+              <i className="round" aria-hidden="true" />
             </button>
           ))}
         </div>

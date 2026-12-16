@@ -591,39 +591,45 @@ body:is([data-mode="site"], [data-mode="plans"], [data-mode="feature"]) #view {
   padding: 24px;
   container-type: inline-size;
 }
-.risk:before {
+.risk::before {
   content: "";
   position: absolute;
   inset: 0;
+  pointer-events: none;
   z-index: -1;
-  background: linear-gradient(180deg, transparent 30%, #000000ad);
+  background: rgb(6 3 19 / 31%);
+  -webkit-backdrop-filter: blur(12px);
+  backdrop-filter: blur(12px);
+  mask-image: linear-gradient(to top, #000 60%, transparent);
   opacity: 0;
-  transition: 0.3s ease;
+  transition: opacity 0.3s ease;
 }
-.risk h3 {
-  font-size: clamp(27px, 2.5vw, 39px);
-  line-height: 1.1;
-  max-width: calc(100% - 45px);
-  text-wrap: balance;
-  letter-spacing: -0.032em;
+.risk:focus-visible {
+  outline: 2px solid var(--shine);
+  outline-offset: -4px;
 }
 .risk-info {
-  width: 100%;
+  width: calc(100% - 48px);
+  min-width: 0;
+}
+.risk h3 {
+  font-size: clamp(27px, min(2.5vw, 10cqw), 39px);
+  line-height: 1.1;
+  margin-bottom: 12px;
+  text-wrap: balance;
+  letter-spacing: -0.032em;
 }
 .expander {
   display: grid;
   grid-template-rows: 0fr;
-  transition:
-    grid-template-rows 0.38s ease,
-    margin 0.38s,
-    opacity 0.36s;
-  opacity: 0;
+  transition: grid-template-rows 0.3s ease;
 }
 .expander p {
-  font-size: 16px;
   min-height: 0;
   overflow: hidden;
-  width: calc(100% - 37px);
+  font-size: 16px;
+  line-height: 1.4;
+  color: color-mix(in srgb, var(--paper) 78%, transparent);
 }
 .expander b {
   color: var(--paper);
@@ -631,22 +637,37 @@ body:is([data-mode="site"], [data-mode="plans"], [data-mode="feature"]) #view {
 }
 .risk .round {
   position: absolute;
-  right: 22px;
+  right: 24px;
   bottom: 24px;
   background: #fff3;
   color: var(--paper);
+  transition: background-color 0.3s ease, color 0.3s ease;
+}
+.risk .round::before,
+.risk .round::after {
+  content: "";
+  position: absolute;
+  width: 42%;
+  height: 2px;
+  background: currentColor;
+  border-radius: 2px;
+}
+.risk .round::after {
+  transform: rotate(90deg);
+  transition: transform 0.3s ease;
 }
 .risk[aria-expanded="true"] .round {
   background: #fff;
   color: var(--accent);
 }
-.risk[aria-expanded="true"]:before {
+.risk[aria-expanded="true"] .round::after {
+  transform: rotate(0);
+}
+.risk[aria-expanded="true"]::before {
   opacity: 1;
 }
 .risk[aria-expanded="true"] .expander {
-  opacity: 1;
   grid-template-rows: 1fr;
-  margin-top: 16px;
 }
 .risk-picture {
   position: absolute;
@@ -655,17 +676,20 @@ body:is([data-mode="site"], [data-mode="plans"], [data-mode="feature"]) #view {
   z-index: -2;
   color: var(--paper);
   font-size: 12px;
-  opacity: 0.78;
-  mask-image: linear-gradient(#000 40%, #000a 75%, transparent 93%);
-  transition: 0.35s;
+  opacity: 0.88;
+  mask-image: linear-gradient(#000 43%, #000b 75%, transparent 97%);
 }
-.risk[aria-expanded="true"] .risk-picture {
-  filter: blur(2px);
-  opacity: 0.43;
-  transform: translateY(-13%);
+.risk-warning {
+  display: block;
+  flex: none;
+  height: auto;
+  color: var(--shine);
 }
-.risk:hover .risk-picture {
-  opacity: 0.92;
+.alert-badge .risk-warning {
+  width: 63%;
+}
+.fake-message .risk-warning {
+  width: clamp(19px, 6cqw, 25px);
 }
 .scattered > div {
   position: absolute;
@@ -796,7 +820,7 @@ body:is([data-mode="site"], [data-mode="plans"], [data-mode="feature"]) #view {
   width: 84%;
   left: 8%;
   top: 8%;
-  aspect-ratio: 1.39;
+  aspect-ratio: 300 / 216;
 }
 .tracking-map svg {
   position: absolute;
@@ -819,7 +843,7 @@ body:is([data-mode="site"], [data-mode="plans"], [data-mode="feature"]) #view {
   width: 21%;
   height: 34%;
 }
-.tracking-map div svg {
+.tracking-map > div svg {
   position: static;
   width: auto;
   height: 17px;
@@ -849,11 +873,12 @@ body:is([data-mode="site"], [data-mode="plans"], [data-mode="feature"]) #view {
 }
 .tracking-map em {
   position: absolute;
-  top: 37%;
-  left: 45.5%;
+  top: 43.98%;
+  left: 50%;
+  width: 8.4%;
+  aspect-ratio: 1;
   color: var(--shine);
-  width: 9%;
-  height: 12%;
+  transform: translate(-50%, -50%);
 }
 .risk-bottom {
   display: grid;
@@ -2089,6 +2114,10 @@ body:is([data-mode="site"], [data-mode="plans"], [data-mode="feature"]) #view {
   .risk {
     padding: 20px;
   }
+  .risk .round {
+    bottom: 20px;
+    right: 20px;
+  }
   .risk-list {
     gap: 12px;
   }
@@ -2248,13 +2277,11 @@ body:is([data-mode="site"], [data-mode="plans"], [data-mode="feature"]) #view {
   .risk h3 {
     font-size: 23px;
   }
-  .expander p {
-    width: 100%;
-    font-size: 14px;
-    padding-right: 25px;
+  .risk-info {
+    width: calc(100% - 38px);
   }
-  .risk h3 {
-    max-width: calc(100% - 32px);
+  .expander p {
+    font-size: 14px;
   }
   .fake-message .row {
     font-size: 10px;
@@ -2509,7 +2536,6 @@ body:is([data-mode="site"], [data-mode="plans"], [data-mode="feature"]) #view {
   }
   .expander p {
     font-size: 15px;
-    padding-right: 18px;
   }
   .risk-bottom {
     margin-top: 30px;

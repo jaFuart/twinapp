@@ -147,6 +147,18 @@ export function FeatureArt({ type }: { type: Feature["art"] }) {
   );
 }
 
+function RiskWarning() {
+  return (
+    <svg className="risk-warning" viewBox="0 0 32 30" aria-hidden="true">
+      <path
+        fill="currentColor"
+        fillRule="evenodd"
+        d="M12.78 3.46a3.7 3.7 0 0 1 6.44 0L30.5 23.3a3.7 3.7 0 0 1-3.22 5.53H4.72A3.7 3.7 0 0 1 1.5 23.3ZM14.75 10a1.25 1.25 0 0 1 2.5 0v7a1.25 1.25 0 0 1-2.5 0ZM16 20.8a1.55 1.55 0 1 0 0 3.1 1.55 1.55 0 1 0 0-3.1Z"
+      />
+    </svg>
+  );
+}
+
 export function RiskArt({ index }: { index: number }) {
   if (index === 0)
     return (
@@ -165,7 +177,7 @@ export function RiskArt({ index }: { index: number }) {
           </div>
         ))}
         <span className="alert-badge">
-          <Icon name="TriangleAlert" size={24} />
+          <RiskWarning />
         </span>
       </div>
     );
@@ -177,7 +189,7 @@ export function RiskArt({ index }: { index: number }) {
           <div className="grow">
             Банк Онлайн<small>Сообщения · Сейчас</small>
           </div>
-          <Icon name="TriangleAlert" size={21} />
+          <RiskWarning />
         </div>
         <p>Ваш счёт временно заблокирован. Подтвердите личность, чтобы вернуть доступ.</p>
         <span>bank-check.example/login</span>
@@ -196,8 +208,8 @@ export function RiskArt({ index }: { index: number }) {
         strokeWidth="1.5"
         aria-hidden="true"
       >
-        <path d="M56 77v70q0 12 12 12h32 M247 70v28q0 10-10 10h-110q-14 0-14 14v18" />
-        <circle cx="151" cy="93" r="20" fill="var(--plum)" />
+        <path d="M56 82.5V147Q56 159 68 159H95.5 M247 82.5V98Q247 108 237 108H127Q113 108 113 122V133.5" />
+        <circle cx="150" cy="95" r="19" fill="var(--plum)" />
       </svg>
       <div>
         <Icon name="House" size={18} />
