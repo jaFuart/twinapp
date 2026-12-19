@@ -82,11 +82,6 @@
       "license": "BSD-3-Clause"
     },
     {
-      "name": "pip",
-      "version": "25.0.1",
-      "license": "MIT License"
-    },
-    {
       "name": "psycopg",
       "version": "3.2.13",
       "license": "LGPL-3.0-only"
