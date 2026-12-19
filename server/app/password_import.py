@@ -103,6 +103,8 @@ def process_rows(db, owner, rows, commit):
             fail(403, "ACCOUNT_SUSPENDED", "Операции с аккаунтом приостановлены")
         for source in rows:
             require_key(owner.vault_key_id, source.box.key_id)
+    if owner.private_vault:
+        fail(409, "PRIVATE_VAULT", "Обновите кабинет для импорта в зашифрованное хранилище")
     remaining = remaining_slots(db, owner)
     existing = existing_logins(db, owner, commit)
     seen = set()

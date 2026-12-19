@@ -58,7 +58,7 @@ def check_generator(ctx, shop, base, site, account_password, vault_key, master):
     assert card["email_alias"]["address"] == alias
     path = api + "/identities/" + card["id"] + "/vault"
     vault = ctx.request.get(path)
-    assert vault.json()["username"] == alias
+    assert vault.json()["uses_alias"] is True and not vault.json()["username"]
     assert vault_key not in vault.text() and password not in vault.text()
     assert passwords(vault_key, card["id"], vault.json()) == [password]
     assert ctx.request.post(path + "/reveal", headers=headers, data={"field": "history"}).status == 422

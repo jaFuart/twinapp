@@ -14,11 +14,10 @@ from pydantic import Field, field_validator
 from sqlalchemy import ForeignKey, Text, select
 from sqlalchemy.orm import Mapped, Session, mapped_column
 
-from .auth import Input, stepped_user
-from .billing import lock_account
+from .auth import Input, locked_session, stepped_user
 from .core import fail, now, open_seal, seal
 from .db import Base, get_db
-from .models import Device, Identity, User
+from .models import Identity, User
 from .routes import identity
 
 
@@ -37,12 +36,11 @@ class IdentityVault(Base):
     contents: Mapped[str] = mapped_column(Text)
 
 
-class PasswordBox(Input):
-    """Opaque, authenticated history. Only the client can check the GCM tag."""
+class SecretBox(Input):
+    """Opaque field group, authenticated with domain-separated AAD on device."""
     key_id: KeyId
     id: CardId
     version: int = Field(strict=True, ge=1, le=2147483647)
-    count: int = Field(strict=True, ge=1, le=5)
     nonce: str = Field(pattern=r"^[A-Za-z0-9_-]{16}$")
     ciphertext: str = Field(min_length=23, max_length=49152, pattern=r"^[A-Za-z0-9_-]+$")
 
@@ -53,6 +51,10 @@ class PasswordBox(Input):
         if base64.urlsafe_b64encode(raw).rstrip(b"=") != value.encode():
             raise ValueError("Noncanonical ciphertext")
         return value
+
+
+class PasswordBox(SecretBox):
+    count: int = Field(strict=True, ge=1, le=5)
 
 
 class MigratedHistory(Input):
@@ -155,6 +157,11 @@ def vault_contents(row, user_id, ident, *, migrating=False):
             stored = PasswordBox.model_validate(data["box"])
             if stored.id != ident or stored.version != row.version or "passwords" in data:
                 raise ValueError()
+        for name in ("login_box", "fields_box"):
+            if data.get(name):
+                part = SecretBox.model_validate(data[name])
+                if part.id != ident or part.version > row.version:
+                    raise ValueError()
         legacy = data.get("passwords", [])
         if not isinstance(legacy, list) or len(legacy) > 5 or any(
             not isinstance(entry, dict) or not isinstance(entry["value"], str) or not isinstance(entry["set_at"], int)
@@ -180,13 +187,8 @@ def store_vault(db, ident, row, data, context):
 
 
 def locked_owner(request: Request, user: User = Depends(stepped_user), db: Session = Depends(get_db)):
-    owner = lock_account(db, user.id)
-    if owner.status != "active":
-        fail(403, "ACCOUNT_SUSPENDED", "Операции с аккаунтом приостановлены")
-    # A session can be revoked while waiting for a concurrent password reset.
-    step = db.scalar(select(Device.step_up_at).where(
-        Device.id == request.state.session.id, Device.user_id == user.id).with_for_update())
-    if step is None or step + 600 <= now():
+    owner, device = locked_session(request, user, db)
+    if device.step_up_at + 600 <= now():
         fail(403, "STEP_UP_REQUIRED", "Подтвердите пароль для этого действия")
     return owner
 
@@ -243,17 +245,20 @@ def setup_key(body: SetupKey, owner: User = Depends(locked_owner), db: Session =
     return {"key_id": owner.vault_key_id}
 
 
-def load_vault(db, user, ident, write=False):
+def load_vault(db, user, ident, write=False, *, expected_card_version=None):
     contact = identity(db, user, ident, lock=write)
     if contact.state == "tombstoned":
         fail(404, "NOT_FOUND", "Контакт не найден")
+    if expected_card_version is not None and contact.version != expected_card_version:
+        fail(409, "VERSION_CONFLICT", "Маска изменилась. Откройте её заново и проверьте сайт перед сохранением.")
     row = db.get(IdentityVault, ident)
     data, context = vault_contents(row, user.id, contact.id)
     return row, data, context
 
 
 def summary(row, data):
-    return {"version": row.version if row else 0, "username": data["username"],
+    fields = {k: data[k] for k in ("login_box", "fields_box", "uses_alias") if data.get(k)}
+    return {**fields, "version": row.version if row else 0, "username": data["username"],
             "box": data["box"], "password_count": data["box"]["count"] if data["box"] else 0,
             "has_totp": data["totp"] is not None}
 
@@ -267,6 +272,8 @@ def view(ident: str, user: User = Depends(stepped_user), db: Session = Depends(g
 @router.patch(CARD)
 def save(ident: str, body: VaultPatch, user: User = Depends(locked_owner), db: Session = Depends(get_db)):
     row, data, context = load_vault(db, user, ident, write=True)
+    if user.private_vault or data.get("login_box") or data.get("fields_box"):
+        fail(409, "PRIVATE_VAULT", "Обновите приложение для работы с зашифрованными полями")
     if body.version != (row.version if row else 0):
         conflict()
     updated = dict(data)

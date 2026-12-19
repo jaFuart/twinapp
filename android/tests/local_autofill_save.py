@@ -14,8 +14,8 @@ from urllib.request import build_opener, HTTPCookieProcessor, ProxyHandler
 
 from local_autofill import (APP, FIXTURE, SERVICE, choose, click, enter_key, https_origin, picker,
                             start_native, start_vault, web_form)
-from local_mail import ORIGIN, Phone, new_account, wifi_target
-from vault_fixture import passwords
+from local_mail import ORIGIN, Phone, new_account, post_json, wifi_target
+from vault_fixture import passwords, encode, decode
 
 
 def fixture_digest(login, password):
@@ -153,6 +153,7 @@ def exercise(phone, http, origin, target, key):
         with http.open(ORIGIN + "/api/v1/identities/" + ident + "/vault", timeout=10) as response:
             vault = json.load(response)
         assert "password" not in vault and "passwords" not in vault
+        assert not vault["username"] and vault["login_box"]["id"] == ident and login not in json.dumps(vault)
         assert passwords(key, ident, vault) == [newer, secret], "Cabinet could not open both Android passwords"
         verify_fill(newer, card)
         print("PASS", name, "save cancellation, create, encrypted history, update and verified re-fill", flush=True)
@@ -165,7 +166,9 @@ def run(adb, serial, wifi, origin, target):
     assert "wlan0" in phone.run("shell", "ip", "route", "get", urlsplit(wifi).hostname)
     http = build_opener(ProxyHandler({}), HTTPCookieProcessor(CookieJar()))
     email, password = new_account(http)
-    key, _ = start_vault(http, email, password)
+    key, csrf = start_vault(http, email, password)
+    key_id = encode(hashlib.sha256(decode(key)).digest())
+    assert post_json(http, "vault/private/upgrade", {"key_id": key_id, "items": []}, csrf)["ready"]
     previous = phone.run("shell", "settings", "get", "secure", "autofill_service").strip()
     try:
         phone.run("shell", "settings", "put", "secure", "autofill_service", SERVICE)

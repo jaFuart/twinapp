@@ -122,6 +122,14 @@ final class ApiClient {
         return request("/identities?limit=30" + cursorParam(cursor), null, requireSession(), null).data;
     }
 
+    JSONObject organize(String id, int version, String field, Object value) throws ApiException {
+        if (!("folder".equals(field) || "star".equals(field) || "category".equals(field))) throw invalidReply();
+        JSONObject body = object("version", version, field, value);
+        JSONObject card = request("/identities/" + checkedId(id) + "/organizer", body, requireSession(), null).data;
+        if (!id.equals(card.optString("id")) || card.optJSONObject("organizer") == null) throw invalidReply();
+        return card;
+    }
+
     JSONObject stepUp(String password, String code) throws ApiException {
         JSONObject body = object("password", password, "code", code == null || code.isEmpty() ? JSONObject.NULL : code);
         return request("/auth/step-up", body, requireSession(), null).data;
@@ -167,13 +175,39 @@ final class ApiClient {
     }
 
     JSONObject autofillList(JSONObject target) throws ApiException {
-        return autofillItems("list", target);
+        JSONObject page = autofillItems("list", target);
+        if (!vaultReady(page.optString("key_id", ""))) return page;
+        JSONArray items = page.optJSONArray("items");
+        for (int i = 0; i < items.length(); i++) {
+            JSONObject item = items.optJSONObject(i);
+            if (item == null) throw invalidReply();
+            revealLogin(checkedId(item.optString("id")), item);
+        }
+        return page;
+    }
+
+    private String revealLogin(String id, JSONObject item) throws ApiException {
+        try {
+            if (item.has("login_box")) {
+                JSONObject box = item.getJSONObject("login_box");
+                VaultCipher key = requireVault();
+                if (!id.equals(box.getString("id")) || !key.keyId.equals(box.getString("key_id"))) throw invalidReply();
+                item.put("login", key.openField(id, box.getInt("version"), "login",
+                        box.getString("nonce"), box.getString("ciphertext")));
+            }
+            String login = item.getString("login");
+            if (!(item.opt("login") instanceof String) || login.isEmpty()
+                    || login.codePointCount(0, login.length()) > 254 || login.indexOf(0) >= 0) throw invalidReply();
+            return login;
+        } catch (java.security.GeneralSecurityException | JSONException invalid) {
+            throw invalidReply();
+        }
     }
 
     JSONObject autofillFill(JSONObject target, String identityId) throws ApiException {
         JSONObject result = autofill("fill", withCard(target, identityId));
-        if (!(result.opt("login") instanceof String) || result.optString("login").isEmpty()
-                || result.has("password")) throw invalidReply();
+        if (result.has("password")) throw invalidReply();
+        revealLogin(identityId, result);
         String password = PasswordHistory.current(requireVault(), identityId, result.optJSONObject("box"));
         try { result.put("password", password); }
         catch (JSONException invalid) { throw invalidReply(); }
@@ -232,8 +266,11 @@ final class ApiClient {
     }
 
     JSONObject autofillSaveOptions(JSONObject target, String login) throws ApiException {
-        JSONObject options = autofillItems("save-options", loginTarget(target, login));
-        if (!(options.opt("can_create") instanceof Boolean)) throw invalidReply();
+        JSONObject options = autofillItems("save-options", loginTarget(target));
+        if (!vaultReady(options.optString("key_id", ""))) return options;
+        if (!(options.opt("can_create") instanceof Boolean) || !(options.opt("snapshot") instanceof String))
+            throw invalidReply();
+        JSONArray matches = new JSONArray();
         JSONArray cards = options.optJSONArray("items");
         for (int i = 0; i < cards.length(); i++) {
             JSONObject card = cards.optJSONObject(i);
@@ -242,8 +279,12 @@ final class ApiClient {
                     || !card.has("box") || (!card.isNull("box") && card.optJSONObject("box") == null)
                     || !(card.opt("version") instanceof Integer)
                     || card.optInt("version", -1) < 0) throw invalidReply();
-            checkedId(card.optString("id"));
+            if (login.equals(revealLogin(checkedId(card.optString("id")), card))) matches.put(card);
         }
+        try {
+            options.put("items", matches);
+            if (matches.length() > 0) options.put("can_create", false);
+        } catch (JSONException invalid) { throw invalidReply(); }
         return options;
     }
 
@@ -253,16 +294,24 @@ final class ApiClient {
         int version = card == null ? 0 : card.optInt("version");
         JSONObject previous = card == null ? null : card.optJSONObject("box");
         JSONObject box = PasswordHistory.updated(requireVault(), id, version, previous, password);
-        JSONObject body = loginTarget(target, login);
+        JSONObject body = loginTarget(target);
         try {
             body.put("box", box);
             if (card == null) {
-                body.put("action", "create");
+                JSONObject refreshed = autofillSaveOptions(target, login);
+                if (!vaultReady(refreshed.optString("key_id", "")) || !refreshed.optBoolean("can_create")) {
+                    throw new ApiException(409, "VERSION_CONFLICT", "Список карточек изменился. Откройте форму ещё раз.");
+                }
+                VaultCipher key = requireVault();
+                String nonce = VaultCipher.nonce();
+                JSONObject loginBox = new JSONObject().put("id", id).put("key_id", key.keyId)
+                        .put("version", 1).put("nonce", nonce).put("ciphertext", key.sealLogin(id, 1, nonce, login));
+                body.put("action", "create").put("login_box", loginBox).put("snapshot", refreshed.getString("snapshot"));
                 if (target.has("package_name") && appLabel != null && !appLabel.isEmpty()) body.put("app_label", appLabel);
             } else {
                 body.put("action", "update").put("identity_id", id).put("version", version);
             }
-        } catch (JSONException invalid) { throw invalidReply(); }
+        } catch (JSONException | java.security.GeneralSecurityException invalid) { throw invalidReply(); }
         JSONObject result = autofill("save", body);
         String status = result.optString("status");
         if (!id.equals(result.optString("id"))
@@ -272,8 +321,8 @@ final class ApiClient {
         return result;
     }
 
-    private JSONObject loginTarget(JSONObject target, String login) throws ApiException {
-        try { return new JSONObject(target.toString()).put("login", login); }
+    private JSONObject loginTarget(JSONObject target) throws ApiException {
+        try { return new JSONObject(target.toString()).put("local_match", true); }
         catch (JSONException invalid) { throw invalidReply(); }
     }
 

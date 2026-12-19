@@ -1,0 +1,172 @@
+.twin-pair {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+}
+.twin-pair > label,
+.twin-pair input,
+.twin-pair select {
+  min-width: 0;
+  width: 100%;
+}
+.form .twin-check {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 8px;
+}
+.form .twin-check input {
+  width: 17px;
+  height: 17px;
+  accent-color: var(--accent);
+  margin: 0;
+}
+.inside .box.twin-calendar {
+  color: white;
+  background: var(--accent);
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 14px;
+  min-height: 236px;
+}
+.twin-calendar button {
+  color: inherit;
+}
+.twin-calendar .round {
+  color: var(--ink);
+  background: white;
+}
+.twin-calendar > strong {
+  font: 400 clamp(30px, 3.8vw, 52px) / 1.05 var(--sans);
+  letter-spacing: -0.055em;
+  overflow-wrap: anywhere;
+}
+.twin-bars {
+  display: flex;
+  height: 55px;
+  gap: 3px;
+  align-items: end;
+}
+.twin-bars span {
+  flex: 1;
+  background: white;
+  border-radius: 6px;
+  min-height: 3px;
+}
+.twin-notice {
+  display: flex;
+  margin-bottom: 16px;
+  background: var(--soft);
+}
+.twin-notice strong,
+.twin-notice p,
+.twin-rules button,
+.twin-attachments span,
+.dash-row .grow {
+  overflow-wrap: anywhere;
+}
+.twin-rules {
+  padding: 14px 0;
+}
+.twin-rules > summary {
+  cursor: pointer;
+  font-weight: 550;
+}
+.twin-rules > * + * {
+  margin-top: 12px;
+}
+.twin-decide,
+.twin-attachments {
+  border-radius: 18px;
+  background: var(--surface);
+  padding: 17px;
+  margin: 15px 0;
+  display: grid;
+  gap: 12px;
+  font-size: 14px;
+  line-height: 1.4;
+}
+.twin-attachments a {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  text-decoration: none;
+  color: var(--link-ink);
+  padding: 8px 0;
+}
+.twin-attachments a:hover span {
+  text-decoration: underline;
+}
+.twin-attachments small,
+.twin-decide p {
+  color: var(--secondary);
+}
+.mail-actions .twin-tabs {
+  flex-wrap: wrap;
+  margin-top: 10px;
+}
+.twin-tabs button {
+  padding: 6px 9px;
+}
+@media (max-width: 520px) {
+  .twin-pair {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 12px;
+  }
+  .mail-actions .twin-tabs {
+    max-height: 102px;
+    overflow-y: auto;
+  }
+}
+
+.twin-extras {
+  display: grid;
+  gap: 12px;
+  margin-block: 10px;
+  padding: 14px;
+  background: var(--surface);
+  border-radius: 16px;
+}
+.twin-extras small {
+  color: var(--secondary);
+  line-height: 1.5;
+}
+.twin-extras .subtle-link {
+  justify-self: start;
+}
+.twin-custom {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.3fr) 24px;
+  align-items: end;
+  gap: 8px;
+}
+.twin-custom label,
+.twin-custom input {
+  min-width: 0;
+  width: 100%;
+}
+.twin-custom button {
+  min-height: 40px;
+}
+
+.twin-audit {
+  display: grid;
+  gap: 18px;
+  margin-top: 20px;
+}
+.twin-audit .twin-check {
+  display: flex;
+  gap: 9px;
+  align-items: center;
+  cursor: pointer;
+}
+.twin-audit .twin-check input {
+  width: 18px;
+  height: 18px;
+  accent-color: var(--accent);
+}
+.twin-audit p {
+  max-width: 62ch;
+  line-height: 1.6;
+}

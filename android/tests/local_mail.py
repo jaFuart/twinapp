@@ -155,6 +155,8 @@ def configure_wifi(phone, url):
     phone.run("shell", "input", "keycombination", "KEYCODE_CTRL_LEFT", "KEYCODE_A")
     phone.run("shell", "input", "text", url)
     phone.find(lambda n: n["text"] == url, "correct LAN address and fingerprint")
+    if "mInputShown=true" in phone.run("shell", "dumpsys", "input_method"):
+        phone.run("shell", "input", "keyevent", "KEYCODE_BACK")
     phone.click("Подключиться по Wi-Fi")
     phone.find(lambda n: n["text"] == "Вход в Твин", "confirmed Wi-Fi connection")
     phone.find(lambda n: n["text"] == origin, "connected LAN origin")

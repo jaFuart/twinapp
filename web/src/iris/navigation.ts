@@ -3,7 +3,7 @@ export const pages = {
   home: "Главная",
   scan: "Уровень защиты",
   watch: "Мониторинг",
-  pay: "Виртуальные карты",
+  pay: "Подписки",
   cards: "Все маски",
   fav: "Избранное",
   ignored: "Скрытые",
@@ -43,6 +43,7 @@ export type CardPanel = "mail" | "vault" | "phone" | "share";
 export type Overlay = {
   kind: Popup | "contact" | "copy";
   generate?: boolean;
+  addFields?: boolean;
   id?: string;
   panel?: CardPanel;
 };

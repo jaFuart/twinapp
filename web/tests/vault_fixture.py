@@ -46,3 +46,12 @@ def passwords(key, ident, vault_summary):
     history = json.loads(plaintext)
     assert len(history) == box["count"]
     return [entry["value"] for entry in history]
+
+
+def encrypt_login(key, ident, version, login):
+    raw = decode(key)
+    nonce = secrets.token_bytes(12)
+    key_id = encode(hashlib.sha256(raw).digest())
+    context = f"twin:v3:login:{key_id}:{ident}:{version}".encode()
+    return {"id": ident, "version": version, "key_id": key_id, "nonce": encode(nonce),
+            "ciphertext": encode(AESGCM(raw).encrypt(nonce, login.encode(), context))}

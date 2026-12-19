@@ -1,6 +1,6 @@
 """Only plain text leaves the local message parser. No remote resources are fetched."""
 import re
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from email import policy
 from email.parser import BytesParser
 from html.parser import HTMLParser
@@ -61,6 +61,7 @@ class Parsed:
     wire_id: str = ""
     can_reply: bool = False
     forward: bool = False
+    files: list[tuple[str, str, bytes]] = field(default_factory=list)
 
 
 def _single_address(message, header):
@@ -99,8 +100,14 @@ def parse_mime(raw):
                 parsed.reason = "mime_limits"
                 break
             kind = part.get_content_type()
-            if part.get_filename() or part.get_content_disposition() == "attachment":
-                parsed.reason = "attachment_requires_scan"
+            if part.get_filename() or part.get_content_disposition() == "attachment" or kind.startswith("image/"):
+                from .attachments import COUNT_LIMIT, TOTAL_LIMIT, unpack
+                file = unpack(part)
+                if (not file or len(parsed.files) >= COUNT_LIMIT
+                        or sum(len(entry[2]) for entry in parsed.files) + len(file[2]) > TOTAL_LIMIT):
+                    parsed.reason = "unsupported_attachment"
+                    break
+                parsed.files.append(file)
                 continue
             if kind.startswith("multipart/") and part.is_multipart():
                 stack.extend((child, depth + 1) for child in reversed(part.get_payload()))

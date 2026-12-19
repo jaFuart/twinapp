@@ -5,23 +5,13 @@ import {
   decryptHistory,
   encryptHistory,
   type VaultKey,
-  type PasswordBox,
   type Entry,
 } from "../../extension/vault-crypto.js";
 
-type Summary = {
-  version: number;
-  username: string;
-  password_count: number;
-  has_totp: boolean;
-  box: PasswordBox | null;
-};
-type Patch = {
-  version: number;
-  username?: string;
-  box?: PasswordBox | null;
-  totp_secret?: string | null;
-};
+import {parseTotp, siteTotp, type Totp} from "./authenticator";
+import {blank,unpackProfile,packProfile,type Wire,type Extras} from "./private-vault";
+import {PrivateFields} from "./iris/private-fields";
+type Summary=Wire & {fields:Extras};
 type Copy = (value: string) => void;
 
 function generatePassword() {
@@ -45,7 +35,7 @@ function generateUsername() {
   return "user_" + Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("");
 }
 
-function SiteCode({ path, copy, onHide }: { path: string; copy: Copy; onHide: () => void }) {
+function SiteCode({ settings, copy, onHide }: { settings: Totp; copy: Copy; onHide: () => void }) {
   const [code, setCode] = useState("");
   const [remaining, setRemaining] = useState(0);
   const [error, setError] = useState("");
@@ -56,11 +46,7 @@ function SiteCode({ path, copy, onHide }: { path: string; copy: Copy; onHide: ()
     async function refresh() {
       const requestedAt = performance.now();
       try {
-        const result = await api<{ code: string; valid_for_ms: number }>(
-          path + "/reveal",
-          "POST",
-          { field: "code" },
-        );
+        const result = await siteTotp(settings);
         if (!active) return;
         const expires = requestedAt + result.valid_for_ms;
         setCode(result.code);
@@ -84,7 +70,7 @@ function SiteCode({ path, copy, onHide }: { path: string; copy: Copy; onHide: ()
       active = false;
       window.clearInterval(timer);
     };
-  }, [path, attempt]);
+  }, [settings, attempt]);
   return (
     <div className="vault-value">
       {error ? (
@@ -113,10 +99,14 @@ function SiteCode({ path, copy, onHide }: { path: string; copy: Copy; onHide: ()
 
 export function IdentityCredentials({
   id,
+  alias,
   demo,
   suggest,
+  cardVersion,
 }: {
+  cardVersion: number;
   id: string;
+  alias: string;
   demo: boolean;
   suggest?: string;
 }) {
@@ -127,23 +117,29 @@ export function IdentityCredentials({
     </p>
   ) : (
     <VaultAccess key={id}>
-      {(key) => <Vault id={id} vaultKey={key} suggest={suggest} />}
+      {(key) => <Vault id={id} alias={alias} vaultKey={key} suggest={suggest} cardVersion={cardVersion} />}
     </VaultAccess>
   );
 }
 
 function Vault({
   id,
+  alias,
   vaultKey,
   suggest,
+  cardVersion,
 }: {
+  cardVersion: number;
   id: string;
+  alias: string;
   vaultKey: VaultKey;
   suggest?: string;
 }) {
   const suggested = useRef(false);
   const path = "/identities/" + encodeURIComponent(id) + "/vault";
   const container = useRef<HTMLElement>(null);
+  // Bind a draft to the site the user saw when they opened the editor.
+  const [editVersion, setEditVersion] = useState(cardVersion);
   const [meta, setMeta] = useState<Summary | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -154,6 +150,7 @@ function Vault({
   const [login, setLogin] = useState("");
   const [password, setPassword] = useState("");
   const [secret, setSecret] = useState("");
+  const [extras,setExtras]=useState<Extras>(blank);
   const [removePassword, setRemovePassword] = useState(false);
   const [removeTotp, setRemoveTotp] = useState(false);
   const [visibleDraft, setVisibleDraft] = useState(false);
@@ -186,6 +183,7 @@ function Vault({
   }
   function forgetDraft() {
     setLogin("");
+    setExtras(blank());
     setPassword("");
     setSecret("");
     setRemovePassword(false);
@@ -202,21 +200,24 @@ function Vault({
   }
   useEffect(() => {
     let alive = true;
-    api<Summary>(path)
+    api<Wire>(path)
+      .then(row=>unpackProfile(vaultKey,id,alias,row))
       .then((value) => {
         if (alive) {
           setMeta(value);
           if (
-            suggest &&
+            suggest !== undefined &&
             !suggested.current &&
+            !value.fields_box &&
             !value.username &&
             !value.password_count &&
             !value.box &&
             !value.has_totp
           ) {
             suggested.current = true;
+            setEditVersion(cardVersion);
             setLogin(suggest);
-            setPassword(generatePassword());
+            if (suggest) setPassword(generatePassword());
             setEditing(true);
           }
         }
@@ -244,7 +245,9 @@ function Vault({
     if (!meta) return;
     hideValues();
     forgetDraft();
+    setEditVersion(cardVersion);
     setLogin(meta.username);
+    setExtras(meta.fields);
     setEditing(true);
     setStatus("");
     setError("");
@@ -261,9 +264,6 @@ function Vault({
   async function save(e: FormEvent) {
     e.preventDefault();
     if (busy || !meta || conflict) return;
-    const patch: Patch = { version: meta.version };
-    if (login.trim() !== meta.username) patch.username = login.trim();
-    if (removeTotp || secret.trim()) patch.totp_secret = removeTotp ? null : secret.trim();
     setBusy(true);
     setError("");
     setStatus("");
@@ -272,22 +272,17 @@ function Vault({
       if (password.includes("\0")) throw new Error("Недопустимый символ в пароле.");
       const changed = !!password && entries[0]?.value !== password;
       if (changed) {
-        entries.unshift({
-          value: password,
-          set_at: Math.floor(Date.now() / 1000),
-        });
+        entries.unshift({value: password, set_at: Math.floor(Date.now()/1000)});
         entries.splice(5);
       }
-      if (removePassword) patch.box = null;
-      else if (
-        entries.length &&
-        (changed || patch.username !== undefined || patch.totp_secret !== undefined)
-      )
-        patch.box = await encryptHistory(vaultKey, id, meta.version + 1, entries);
-      const value = await api<Summary>(path, "PATCH", patch);
-      setMeta(value);
+      const fields={...extras,totp:removeTotp?null:secret.trim()?parseTotp(secret):meta.fields.totp};
+      const patch=await packProfile(vaultKey,id,meta.version,login.trim(),alias,fields);
+      const box = !removePassword && entries.length ? await encryptHistory(vaultKey,id,meta.version+1,entries) : null;
+      const value=await api<Wire>("/identities/"+id+"/private-vault","PATCH",{...patch,box,card_version:editVersion});
+      setMeta(await unpackProfile(vaultKey,id,alias,value));
       setEditing(false);
       forgetDraft();
+      window.dispatchEvent(new Event("twin-vault-changed"));
       setStatus("Данные для входа сохранены");
     } catch (reason) {
       handleError(reason);
@@ -302,7 +297,7 @@ function Vault({
     setStatus("");
     hideValues();
     try {
-      const current = await api<Summary>(path);
+      const current = await unpackProfile(vaultKey,id,alias,await api<Wire>(path));
       const entries = await decryptHistory(vaultKey, id, current.version, current.box);
       setMeta(current);
       if (field === "history") setHistory(entries);
@@ -419,6 +414,7 @@ function Vault({
             Удалить ключ одноразовых кодов
           </label>
         )}
+        <PrivateFields data={extras} change={setExtras}/>
         {error && (
           <p className="error" role="alert">
             {error}
@@ -494,8 +490,8 @@ function Vault({
       </div>
       <div className="vault-field">
         <strong>Одноразовый код сайта</strong>
-        {codeOpen ? (
-          <SiteCode path={path} copy={copy} onHide={() => setCodeOpen(false)} />
+        {codeOpen && meta.fields.totp ? (
+          <SiteCode settings={meta.fields.totp} copy={copy} onHide={() => setCodeOpen(false)} />
         ) : meta.has_totp ? (
           <button
             className="subtle-link"
@@ -516,6 +512,7 @@ function Vault({
           {error}
         </p>
       )}
+      <PrivateFields data={meta.fields}/>
       {status && <p role="status">{status}</p>}
       <button type="button" className="btn secondary" disabled={busy} onClick={startEditing}>
         {meta.version ? "Изменить данные" : "Добавить данные"}

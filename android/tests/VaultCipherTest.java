@@ -31,7 +31,15 @@ public final class VaultCipherTest {
         reject(() -> vault.open(ID, 4, 2, NONCE, BOX));
         reject(() -> vault.open(ID, 3, 1, NONCE, BOX));
         reject(() -> vault.open(ID, 3, 2, NONCE, "A" + BOX.substring(1)));
+        String user = "мария-🛡", nonce = "abcDEFghIjKlMNop", box = "4X-Xhn_bozYsuhqnW0BIGyu62hYmfZ-JTSidyF5xRQ";
+        if (!user.equals(vault.openField(ID, 3, "login", nonce, box))
+                || !box.equals(vault.sealLogin(ID, 3, nonce, user))) throw new AssertionError("Login mismatch");
+        reject(() -> vault.openField(ID, 3, "fields", nonce, box));
+        reject(() -> vault.openField(ID, 4, "login", nonce, box));
+        reject(() -> vault.openField("9" + ID.substring(1), 3, "login", nonce, box));
+        reject(() -> vault.sealLogin(ID, 3, nonce, ""));
         vault.lock();
+        reject(() -> vault.openField(ID, 3, "login", nonce, box));
         reject(() -> vault.open(ID, 3, 2, NONCE, BOX));
         System.out.println("PASS Android/Web Crypto: history, wrong key, card, version, count, tamper, lock");
     }

@@ -175,8 +175,13 @@ export function parseChromeCsv(text: string): ChromeCsvRow[] {
       const origin = webOrigin(record.url ?? "");
       const username = record.username ?? "";
       const password = record.password ?? "";
-      // Contact titles use at most 80 Unicode characters in the cabinet.
-      const name = (record.name ?? "").trim().match(/^.{0,80}/su)?.[0] ?? "";
+      // Check the whole source before truncation. Some exports repeat a secret in the title.
+      const source = record.name ?? "";
+      const sensitive = [username, password].some((value) =>
+        value.trim() && source.toLowerCase().includes(value.trim().toLowerCase()),
+      );
+      const name = sensitive ? (origin ? new URL(origin).hostname : "") :
+          source.trim().match(/^.{0,80}/su)?.[0] ?? "";
       let issue: string | undefined;
       if (!origin)
         issue =

@@ -20,7 +20,7 @@ server {
     add_header X-Content-Type-Options nosniff always;
     add_header X-Frame-Options DENY always;
     add_header Permissions-Policy "camera=(), microphone=(), geolocation=()" always;
-    add_header Content-Security-Policy "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; object-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'" always;
+    add_header Content-Security-Policy "default-src 'self'; script-src 'self'; script-src-attr 'none'; frame-src 'none'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self' https://api.pwnedpasswords.com/range/; object-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'" always;
     location /api/ {
         client_max_body_size 3m;
         if ($host != "${UKRYTIE_WEB_HOST}") { return 421; }
@@ -29,6 +29,7 @@ server {
         proxy_set_header X-Forwarded-For $remote_addr;
         proxy_set_header X-Forwarded-Proto https;
     }
+    location = /index.html { expires -1; }
     location /downloads/ { try_files $uri =404; }
     location / { try_files $uri $uri/ /index.html; }
 }

@@ -16,6 +16,7 @@ import httpx
 from playwright.sync_api import expect, sync_playwright
 
 from chromium_registration import CABINET, verified_account
+from loopback import local_only
 
 
 def fits_mobile(page, panel):
@@ -41,7 +42,7 @@ def open_card(page, mail, password):
     label = "Проверка инструментов контакта"
     dialog.get_by_label("Название", exact=True).fill(label)
     dialog.get_by_label(re.compile("^Сайт")).fill("contact-tools.example.test")
-    dialog.get_by_label(re.compile("^Заметка")).fill("Личная заметка владельца")
+    # Real notes are added in the unlocked vault, never in the public card request.
     dialog.get_by_role("button", name="Создать маску", exact=True).click()
     expect(dialog.locator(".address-box code")).to_be_visible()
     page.keyboard.press("Escape")
@@ -84,7 +85,16 @@ def vault(page, dialog, password):
     first = dialog.get_by_label("Пароль сайта", exact=True).input_value()
     assert len(first) >= 20
     key = secrets.token_bytes(20)
-    dialog.get_by_label("Ключ TOTP сайта").fill(base64.b32encode(key).decode())
+    secret = base64.b32encode(key).decode()
+    dialog.get_by_label("Ключ TOTP сайта").fill(secret)
+    note = "Личная заметка владельца"
+    personal = "+7 (900) 000-00-00"
+    dialog.get_by_label("Защищённая заметка").fill(note)
+    dialog.get_by_label("Телефон", exact=True).fill(personal)
+    dialog.get_by_placeholder("Последние 4").fill("0987")
+    dialog.get_by_role("button", name="Добавить поле").click()
+    dialog.get_by_label("Название поля").fill("Филиал")
+    dialog.get_by_label("Значение", exact=True).fill("Отделение 37")
     fits_mobile(page, dialog)
     dialog.get_by_role("button", name="Сохранить данные").click()
     expect(dialog.get_by_text(username, exact=True)).to_be_visible()
@@ -107,9 +117,11 @@ def vault(page, dialog, password):
     dialog.get_by_role("button", name="Разблокировать", exact=True).click()
     dialog.get_by_role("button", name="Показать пароль", exact=True).click()
     expect(dialog.get_by_text(second, exact=True)).to_be_visible()
-    assert all(secret not in body for body in sent for secret in (first, second, private_key))
+    for value in (note, personal, "•••• 0987", "Отделение 37"):
+        expect(dialog.get_by_text(value, exact=True)).to_be_visible()
+    assert all(marker not in body for body in sent for marker in (first, second, private_key, secret, username, note, personal, "Отделение 37"))
     assert not page.evaluate("""values => values.some(secret =>
-        JSON.stringify([localStorage, sessionStorage]).includes(secret))""", [first, second, private_key])
+        JSON.stringify([localStorage, sessionStorage]).includes(secret))""", [first, second, private_key, secret, username, note, personal])
     fits_mobile(page, dialog)
     dialog.get_by_role("button", name="Показать код").click()
     code = dialog.get_by_label("Одноразовый код сайта", exact=True)
@@ -172,6 +184,8 @@ def run():
         owner = browser.new_context(locale="ru-RU", viewport={"width": 1280, "height": 900}, reduced_motion="reduce")
         guest = browser.new_context(locale="ru-RU", viewport={"width": 360, "height": 800}, reduced_motion="reduce")
         try:
+            local_only(owner)
+            local_only(guest)
             page = owner.new_page()
             page.set_default_timeout(12000)
             errors = []

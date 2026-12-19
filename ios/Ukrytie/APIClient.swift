@@ -139,6 +139,24 @@ actor APIClient {
         return item
     }
 
+    func organize(_ card: Card, star: Bool? = nil, folder: String? = nil, category: String? = nil) async throws -> Card {
+        struct Edit: Encodable {
+            let version: Int
+            let star: Bool?
+            let folder: String?
+            let category: String?
+        }
+        guard let meta = card.organizer else { throw APIError.invalidResponse }
+        let edit = Edit(version: meta.version, star: star, folder: folder, category: category)
+        let attempt = generation
+        let (data, _) = try await send("identities/\(card.id.uuidString.lowercased())/organizer",
+                                       encodedBody: JSONEncoder().encode(edit), credentials: requireSession())
+        let updated: Card = try decode(data)
+        guard generation == attempt, updated.id == card.id, let next = updated.organizer, next.version > meta.version
+            else { throw APIError.invalidResponse }
+        return updated
+    }
+
     func createCard(label: String, site: String?, idempotencyKey: UUID) async throws -> Card {
         var body = ["label": label]
         if let site, !site.isEmpty { body["site_host"] = site }
@@ -228,7 +246,7 @@ actor APIClient {
     }
 
     private func send(_ path: String, query: [URLQueryItem] = [], body: [String: String]? = nil,
-                      credentials: Session? = nil, key: UUID? = nil) async throws -> (Data, HTTPURLResponse) {
+                      encodedBody: Data? = nil, credentials: Session? = nil, key: UUID? = nil) async throws -> (Data, HTTPURLResponse) {
         guard !closed else { throw CancellationError() }
         if let credentials, path != "auth/logout", credentials != session { throw CancellationError() }
         let attempt = generation
@@ -244,9 +262,10 @@ actor APIClient {
         request.setValue("no-store", forHTTPHeaderField: "Cache-Control")
         request.setValue("Twin-iOS/1", forHTTPHeaderField: "User-Agent")
         if let credentials { request.setValue("ukrytie_session=" + credentials.cookie, forHTTPHeaderField: "Cookie") }
-        if let body {
+        let payload = try body.map { try JSONEncoder().encode($0) } ?? encodedBody
+        if let payload {
             request.httpMethod = "POST"
-            request.httpBody = try JSONEncoder().encode(body)
+            request.httpBody = payload
             request.setValue("application/json", forHTTPHeaderField: "Content-Type")
             request.setValue(pairing.origin, forHTTPHeaderField: "Origin")
             request.setValue(credentials?.csrf, forHTTPHeaderField: "X-CSRF-Token")

@@ -38,7 +38,7 @@ def bound_card(db, owner_id, ident, origin):
     if row:
         contact, vault = row
         data, _ = vault_contents(vault, owner_id, contact.id)
-        if contact.address == data["username"] and data["box"]:
+        if (contact.address == data["username"] or data.get("uses_alias")) and data["box"]:
             return contact, vault
     fail(409, "REGISTRATION_CODE_UNAVAILABLE", "Карточка регистрации для этого сайта больше недоступна")
 

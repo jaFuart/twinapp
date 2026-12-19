@@ -1,5 +1,6 @@
 """Embed a production web build into one offline, synthetic-data-only demo file."""
 import base64
+import hashlib
 import re
 import sys
 from pathlib import Path
@@ -30,6 +31,12 @@ def package(dist, destination):
     notices = [p.stem + "\n" + p.read_text(encoding="utf-8") for p in sorted((dist / "licenses").glob("*.txt"))]
     if notices:
         html = html.replace("</head>", "<!--\n" + "\n\n".join(notices).replace("--", "—") + "\n-->\n</head>")
+    # The standalone demo has one inlined entry point and no network access.
+    fingerprint = base64.b64encode(hashlib.sha384(js.encode("utf-8")).digest()).decode("ascii")
+    offline = (f"default-src 'none'; script-src 'sha384-{fingerprint}'; img-src data:; font-src data:; "
+               "style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'")
+    html = re.sub(r'<meta http-equiv="Content-Security-Policy"[^>]+>', lambda _:
+                  f'<meta http-equiv="Content-Security-Policy" content="{offline}" />', html)
     html = html.replace("</body>", f'<script type="module">{js}</script></body>')
     destination.write_text(html, encoding="utf-8")
 

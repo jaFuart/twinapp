@@ -120,7 +120,8 @@ final class PhoneLayout {
         view.setTextColor(color);
         view.setTextSize(size);
         view.setTypeface(Typeface.create(bold ? "sans-serif-medium" : "sans-serif", Typeface.NORMAL));
-        view.setBreakStrategy(android.text.Layout.BREAK_STRATEGY_SIMPLE);
+        if (android.os.Build.VERSION.SDK_INT >= 29)
+            view.setBreakStrategy(android.graphics.text.LineBreaker.BREAK_STRATEGY_SIMPLE);
         return view;
     }
     void add(LinearLayout container, View view, int gap) {

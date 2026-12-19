@@ -31,6 +31,18 @@ struct Page<Item: Decodable & Sendable>: Decodable, Sendable {
 }
 
 struct Card: Identifiable, Decodable, Hashable, Sendable {
+    struct Organizer: Decodable, Hashable, Sendable {
+        let version: Int
+        let star: Bool
+        let folder: String
+        let category: String?
+    }
+    let organizer: Organizer?
+    func visible(in folder: String) -> Bool {
+        let actual = organizer?.folder ?? "active"
+        if folder == "star" { return actual == "active" && organizer?.star == true }
+        return actual == folder
+    }
     struct Alias: Decodable, Hashable, Sendable {
         let address: String?
         let state: String
@@ -42,7 +54,7 @@ struct Card: Identifiable, Decodable, Hashable, Sendable {
     let emailAlias: Alias
     var address: String? { emailAlias.address }
     var state: String { emailAlias.state }
-    enum CodingKeys: String, CodingKey { case id, label, note, siteHost = "site_host", emailAlias = "email_alias" }
+    enum CodingKeys: String, CodingKey { case id, label, note, organizer, siteHost = "site_host", emailAlias = "email_alias" }
 }
 
 struct Mail: Identifiable, Decodable, Hashable, Sendable {

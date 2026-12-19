@@ -12,7 +12,8 @@ from playwright.sync_api import expect, sync_playwright
 from chrome_import_ui import API, KEY_ID, OLD_SECRET, VAULT_KEY, seed
 from chromium_registration import CABINET, verified_account
 from contact_tools import fits_mobile
-from vault_fixture import decode, new_vault
+from loopback import local_only
+from vault_fixture import decode, new_vault, passwords
 
 SLOT = "ukrytie:local-key:v1:" + KEY_ID
 
@@ -70,6 +71,7 @@ def run():
             ctx = pw.chromium.launch_persistent_context(
                 profile, executable_path=os.getenv("PLAYWRIGHT_CHROMIUM_EXECUTABLE"),
                 locale="ru-RU", viewport={"width": 360, "height": 800})
+            local_only(ctx)
             ctx.set_default_timeout(9000)
             ctx.on("request", lambda r: requests.append((r.url, r.headers, r.post_data)))
             assert ctx.request.post(API + "/auth/login", headers={"Origin": CABINET},
@@ -92,6 +94,10 @@ def run():
             fits_mobile(page, panel)
             saved = stored(page)
             verify_record(saved, first)
+            after = client.get(path, headers=headers).raise_for_status().json()
+            assert after["version"] == before["version"] + 1
+            assert not after["username"] and after["login_box"]
+            assert passwords(VAULT_KEY, ident, after) == [OLD_SECRET]
         finally:
             ctx.close()
         ctx = launch()
@@ -143,9 +149,9 @@ def run():
             lock.click()
             expect(panel.get_by_label("Ключ хранилища", exact=True)).to_be_visible()
             assert stored(page) is None
-            assert client.get(path, headers=headers).json() == before
+            assert client.get(path, headers=headers).json() == after
             assert all(secret not in repr(requests) and secret not in saved for secret in sensitive)
-            print("PASS cross-tab lock, change, fallback, removal, no outgoing secrets or server changes", flush=True)
+            print("PASS cross-tab lock, change, fallback, removal, no outgoing secrets or changes after the private upgrade", flush=True)
         finally:
             ctx.close()
 

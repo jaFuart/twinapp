@@ -1,4 +1,6 @@
 import { useState } from "react";
+import { Protection } from "./security";
+import { RenewalNotice } from "./renewals";
 import { type Message, type Identity, type Space, dateLabel } from "../data";
 import { verificationCode } from "../mail-code";
 import { Gauge, Icon, Plastic, ServiceLogo, Trend, type SymbolName } from "./parts";
@@ -51,7 +53,7 @@ export function Overview({
   create,
 }: Props) {
   const prefix = demo ? "#demo/" : "#app/";
-  const incoming = space.messages.filter((m) => m.direction === "inbound");
+  const incoming = space.messages.filter((m) => m.direction === "inbound" && !["request", "quarantine"].includes(m.state));
   const stamps = Array.from({ length: 30 }, (_, i) => Date.now() / 1000 - (29 - i) * 86400);
   const received = incoming.filter((m) => m.created_at > stamps[0] - 86400);
   const recent = space.identities
@@ -66,6 +68,8 @@ export function Overview({
     stamps.map((t) => items.filter((x) => x.created_at <= t).length),
   );
   const mfa = space.mfa;
+  const showChecks = assessment && !demo;
+  const enabled = Number(!!mfa) + Number(!!space.privateVault);
   const active = space.identities.filter((c) => c.email_alias.state === "active");
   return (
     <div className="inside">
@@ -75,6 +79,7 @@ export function Overview({
           ? "Настройки входа и активные почтовые адреса."
           : "Ваши маски, письма и рекомендации."}
       </p>
+      {!demo && <RenewalNotice rows={space.reminders||[]}/>}
       {space.forwarding.inbound_paused && (
         <div className="mail-status" role="status">
           <Icon name="MailWarning" size={16} />
@@ -84,11 +89,11 @@ export function Overview({
       <div className="dashboard-grid">
         <article className="box gauge-box">
           <Gauge
-            label={mfa ? "Включена" : "Включите"}
-            sub="Двухфакторная защита"
-            angle={mfa ? 50 : -35}
+            label={showChecks ? enabled+" из 2" : mfa ? "Включена" : "Включите"}
+            sub={showChecks?"Настройки защиты":"Двухфакторная защита"}
+            angle={showChecks ? (enabled-1)*68 : mfa ? 50 : -35}
           />
-          <a href={prefix + "security"} className="app-btn dark">
+          <a href={prefix + (showChecks && mfa && !space.privateVault ? "settings" : "security")} className="app-btn dark">
             {mfa ? "Настройки защиты" : "Усилить защиту"}
           </a>
         </article>
@@ -113,6 +118,7 @@ export function Overview({
           {space.nextCursor && <p className="subtle">Учтены только загруженные письма.</p>}
         </article>
       </div>
+      {assessment && !demo && <Protection space={space}/>}
       {assessment ? (
         <article className="box">
           <div className="between">

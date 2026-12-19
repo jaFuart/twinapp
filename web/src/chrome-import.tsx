@@ -1,5 +1,6 @@
 import { VaultAccess, lockVault } from "./vault-access";
-import { updatePassword, type VaultKey } from "../../extension/vault-crypto.js";
+import {privateIndex} from "./private-vault";
+import { updatePassword, openField, sealField, type VaultKey } from "../../extension/vault-crypto.js";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { FileUp } from "lucide-react";
 import { api, ApiError } from "./data";
@@ -82,7 +83,11 @@ function checkBatch(result: Batch, sent: { row: number }[], allowed: Status[]) {
   }
 }
 
-export function ChromeImport({ onImported, onClose }: Props) {
+export function ChromeImport(props:Props) {
+  return <VaultAccess>{vault=><ReadyImport {...props} vault={vault}/>}</VaultAccess>;
+}
+function ReadyImport({ onImported, onClose, vault }: Props & {vault:VaultKey}) {
+  const snapshot=useRef("");
   const [phase, setPhase] = useState<"pick" | "inspect" | "review" | "done">(
     "pick",
   );
@@ -115,28 +120,19 @@ export function ChromeImport({ onImported, onClose }: Props) {
   );
 
   async function preview(ticket: number) {
-    const meta = Array.from(
-      originals.current.values(),
-      ({ row, name, origin, username }) => ({ row, name, origin, username }),
-    );
-    const checked: Line[] = [];
-    let slots: number | null = null;
-    for (let i = 0; i < meta.length; i += 100) {
-      const rows = meta.slice(i, i + 100);
-      const result = await api<Batch>("/imports/chrome/preview", "POST", {
-        rows,
-      });
-      if (ticket !== epoch.current) return;
-      checkBatch(result, rows, [
-        "new",
-        "duplicate_existing",
-        "duplicate_file",
-        "invalid",
-      ]);
-      checked.push(...result.items);
-      slots = result.remaining;
+    const index = await privateIndex();
+    const existing = new Set<string>();
+    for (const item of index.items) {
+      const username=item.login_box ? await openField(vault,item.id,"login",item.login_box)
+        : item.uses_alias ? item.address : "";
+      existing.add(JSON.stringify([item.origin,username]));
+      if (!username && item.address) existing.add(JSON.stringify([item.origin,item.address]));
     }
-    const review = mergeLines(initialLines.current, checked);
+    if(ticket!==epoch.current)return;
+    snapshot.current=index.snapshot;
+    const slots=index.remaining;
+    const review:Line[]=initialLines.current.map(item=>item.status==="new" &&
+      existing.has(JSON.stringify([item.origin,item.username])) ? {...item,status:"duplicate_existing"}:item);
     for (const item of review) {
       if (item.status !== "new") originals.current.delete(item.row);
     }
@@ -159,43 +155,22 @@ export function ChromeImport({ onImported, onClose }: Props) {
     const pending = Array.from(selected).filter(
       (row) => !committed.current.has(row),
     );
-    let slots = remaining;
-    for (let i = 0; i < pending.length; i += 50) {
-      const rows = await Promise.all(
-        pending.slice(i, i + 50).map(async (row) => {
-          const { name, origin, username, password } =
-            originals.current.get(row)!;
-          const box = await updatePassword(
-            key,
-            crypto.randomUUID(),
-            0,
-            null,
-            password,
-          );
-          return { row, name, origin, username, box };
-        }),
-      );
-      if (ticket !== epoch.current) return;
-      const result = await api<Batch>("/imports/chrome/commit", "POST", {
-        rows,
-      });
-      if (ticket !== epoch.current) {
-        await onImported().catch(() => {});
-        return;
-      }
-      checkBatch(result, rows, [
-        "created",
-        "duplicate_existing",
-        "duplicate_file",
-        "invalid",
-        "quota",
-      ]);
-      for (const item of result.items) {
-        originals.current.delete(item.row);
-        committed.current.set(item.row, item);
-      }
-      slots = result.remaining;
+    const rows = await Promise.all(pending.map(async row=>{
+      const { name,origin,username,password }=originals.current.get(row)!;
+      const id=crypto.randomUUID();
+      const box=await updatePassword(key,id,0,null,password);
+      const login_box=username ? await sealField(key,id,1,"login",username) : null;
+      return {row,name,origin,box,login_box};
+    }));
+    if(ticket!==epoch.current)return;
+    const result=await api<Batch>("/imports/chrome/private","POST",{rows,snapshot:snapshot.current});
+    if(ticket!==epoch.current)return;
+    checkBatch(result,rows,["created"]);
+    for(const item of result.items) {
+      committed.current.set(item.row,{...item,username:originals.current.get(item.row)!.username});
+      originals.current.delete(item.row);
     }
+    const slots=result.remaining;
     const report = mergeLines(lines, [...committed.current.values()]);
     setLines(
       report.map((item) =>
@@ -246,6 +221,8 @@ export function ChromeImport({ onImported, onClose }: Props) {
       } else {
         const message = (reason as Error).message;
         setError(
+          reason instanceof ApiError && reason.code==="VERSION_CONFLICT" ?
+            "Список изменился. Выберите файл заново, чтобы повторить проверку дублей." :
           action === "commit" &&
             !confirmingAccount &&
             (!(reason instanceof ApiError) ||
@@ -548,20 +525,18 @@ export function ChromeImport({ onImported, onClose }: Props) {
         </p>
       )}
       {review && encrypting && (
-        <VaultAccess>
-          {(key) => (
+        <>
             <button
               type="button"
               className="btn primary"
               disabled={busy || !selected.size}
-              onClick={() => run("commit", epoch.current, undefined, key)}
+              onClick={() => run("commit", epoch.current, undefined, vault)}
             >
               {busy
                 ? "Сохраняем…"
                 : "Зашифровать и импортировать (" + selected.size + ")"}
             </button>
-          )}
-        </VaultAccess>
+        </>
       )}
       <div className="chrome-import-footer">
         {review && !auth && !encrypting && (

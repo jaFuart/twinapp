@@ -1,6 +1,6 @@
 import { loginDocument } from "./login-form-port.js";
 import { checkVault, currentGrant, lockSite, unlockSite } from "./vault-access.js";
-import { updatePassword } from "./vault-crypto.js";
+import { updatePassword, readLogin, sealField } from "./vault-crypto.js";
 
 const prefix = "save-offer:";
 const lifetime = 5 * 60 * 1000;
@@ -172,12 +172,17 @@ export async function runSaveAction(message, tabId, getTarget, { request, accoun
     if (!access) return { state: "locked" };
     const login = captured ? draft.login : message.login;
     if (!validText(login, 254) || login !== message.login) throw new Error("Проверьте логин для этого сайта.");
-    const body = { origin: row.origin, grant: access.grant, login };
+    const body = { origin: row.origin, grant: access.grant, local_match: true };
     async function readOptions() {
       const options = await request("/credentials/save-options", body, account.token);
       await ensureCurrent();
       checkVault(access.vault, options.key_id);
-      return options;
+      if (!options.snapshot) throw new Error("Обновите сервер Твина для сохранения зашифрованных логинов.");
+      const items = [];
+      for (const card of options.items) {
+        if (await readLogin(access.vault, card.id, card) === login) items.push(card);
+      }
+      return {...options,items,can_create:options.can_create && !items.length};
     }
     if (message.action === "popup-save-options") {
       const options = await readOptions();
@@ -199,7 +204,11 @@ export async function runSaveAction(message, tabId, getTarget, { request, accoun
       body.version = card.version;
       body.box = await updatePassword(access.vault, card.id, card.version, card.box, password);
     } else {
+      const options = await readOptions();
+      if (!options.can_create) throw new Error("Карточка уже существует или достигнут лимит. Обновите список.");
+      body.snapshot = options.snapshot;
       body.box = await updatePassword(access.vault, crypto.randomUUID(), 0, null, password);
+      body.login_box = await sealField(access.vault, body.box.id, 1, "login", login);
     }
     body.action = message.mode;
     await ensureCurrent();

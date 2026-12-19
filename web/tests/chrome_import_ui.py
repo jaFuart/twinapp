@@ -10,6 +10,7 @@ from playwright.sync_api import expect, sync_playwright
 
 from chromium_registration import CABINET, verified_account
 from contact_tools import fits_mobile
+from loopback import local_only
 from vault_fixture import new_vault, encrypt_box, passwords
 
 
@@ -70,14 +71,14 @@ def preview(dialog, account_password, rows):
 
 
 def check_network(requests):
-    assert any(urlsplit(url).path.endswith("/imports/chrome/preview") for url, _ in requests)
+    assert any(urlsplit(url).path.endswith("/vault/private/index") for url, _ in requests)
     for url, payload in requests:
         for marker in ["SENSITIVE_PASS_", "PRIVATE_PATH", "PRIVATE_QUERY", "PRIVATE_NOTE", "android://"]:
             assert marker not in url and marker not in payload, "Private CSV fields escaped the local preview"
         assert not urlsplit(url).path.endswith("/imports/chrome/commit")
-        if urlsplit(url).path.endswith("/imports/chrome/preview"):
-            for row in json.loads(payload)["rows"]:
-                assert set(row) == {"row", "name", "origin", "username"}
+        assert not urlsplit(url).path.endswith("/imports/chrome/preview")
+        for row in ROWS:
+            assert row[2] not in url and row[2] not in payload
 
 
 def check_ui(client, page, email, password):
@@ -90,6 +91,14 @@ def check_ui(client, page, email, password):
     page.get_by_label("Электронная почта").fill(email)
     page.get_by_label("Пароль", exact=True).fill(password)
     page.get_by_role("button", name="Войти", exact=True).click()
+    auth = dialog.get_by_label("Пароль от Твина")
+    key = dialog.get_by_label("Ключ хранилища", exact=True)
+    expect(auth.or_(key)).to_be_visible()
+    if auth.is_visible():
+        auth.fill(password)
+        dialog.get_by_role("button", name="Открыть данные").click()
+    key.fill(VAULT_KEY)
+    dialog.get_by_role("button", name="Разблокировать", exact=True).click()
     expect(dialog.get_by_role("button", name="Выбрать CSV-файл")).to_be_visible()
 
     requests = []
@@ -116,17 +125,18 @@ def check_ui(client, page, email, password):
     expect(submit).to_be_enabled()
     check_network(requests)
     submit.click()
-    dialog.get_by_label("Ключ хранилища", exact=True).fill(VAULT_KEY)
-    dialog.get_by_role("button", name="Разблокировать", exact=True).click()
     dialog.get_by_role("button", name="Зашифровать и импортировать (1)", exact=True).click()
     expect(dialog.get_by_role("heading", name="Результат импорта")).to_be_visible()
     expect(dialog.locator('.chrome-import-counts[role="status"]')).to_contain_text("Создано карточек — 1")
     expect(dialog.locator('.chrome-import-counts[role="status"]')).to_contain_text("Пропущено по выбору — 1")
-    commits = [json.loads(payload)["rows"] for url, payload in requests if urlsplit(url).path.endswith("/imports/chrome/commit")]
+    commits = [json.loads(payload)["rows"] for url, payload in requests if urlsplit(url).path.endswith("/imports/chrome/private")]
     assert len(commits) == 1 and len(commits[0]) == 1
     selected = commits[0][0]
     assert selected["row"] == 2 and selected["origin"] == SITE and selected["box"]["version"] == 1
-    assert set(selected) == {"row", "name", "origin", "username", "box"}
+    assert set(selected) == {"row", "name", "origin", "login_box", "box"}
+    assert selected["login_box"]["id"] == selected["box"]["id"]
+    assert selected["login_box"]["nonce"] != selected["box"]["nonce"]
+    check_network(requests)
     assert all("SENSITIVE_PASS_" not in payload and VAULT_KEY not in payload for _, payload in requests)
     entries = contacts(client)
     assert entries["quota"]["used"] == 2 and len(entries["items"]) == 2
@@ -154,6 +164,7 @@ def run():
         try:
             page = browser.new_page(viewport={"width": 360, "height": 800}, locale="ru-RU", reduced_motion="reduce")
             page.set_default_timeout(12000)
+            local_only(page.context)
             check_ui(client, page, email, password)
         finally:
             browser.close()

@@ -1,4 +1,5 @@
 import "./config.js";
+import { readLogin } from "./vault-crypto.js";
 import { fillLoginForm, loginDocument } from "./login-form-port.js";
 import { forgetSaveOffers, runSaveAction, saveContent, saveTarget } from "./save-offers.js";
 import { probeRegistration, registrationFlow } from "./registration-flow.js";
@@ -261,16 +262,20 @@ async function credentialAction(message) {
         await checkCurrent();
         const selected = await request("/credentials/fill", { origin, grant: access.grant, identity_id: message.identityId }, account.token);
         const password = await currentPassword(access.vault, message.identityId, selected.box);
+        const login = await readLogin(access.vault, message.identityId, selected);
         await checkCurrent();
-        return { login: selected.login, address: selected.address, password };
+        return { login, address: selected.address, password };
       });
       return { state: "filled" };
     }
     const result = await request("/credentials/list", { origin, grant: access.grant }, account.token);
     await checkCurrent();
     checkVault(access.vault, result.key_id);
-    return { state: "ready", expiresAt: access.expiresAt,
-      items: result.items.map(({ id, label, login, address }) => ({ id, label, login, address })) };
+    const items = await Promise.all(result.items.map(async row => ({
+      id:row.id, label:row.label, login: await readLogin(access.vault, row.id, row), address:row.address
+    })));
+    await checkCurrent();
+    return { state: "ready", expiresAt: access.expiresAt, items };
   } catch (error) {
     if (access && ["VAULT_KEY_REQUIRED", "VAULT_KEY_MISMATCH"].includes(error.code)) lockSite(key, access);
     if (error.code === "GRANT_REQUIRED") {

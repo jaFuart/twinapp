@@ -15,7 +15,7 @@ from .extension import Site, alias_candidates, canonical_site, extension_session
 from .models import AndroidAutofillBinding, Identity
 from .phone_lab import local_enabled
 from .routes import allocate_identity, quota
-from .vault import INVALID_TEXT, IdentityVault, PasswordBox, checked_box, require_key, store_vault, vault_contents
+from .vault import INVALID_TEXT, IdentityVault, PasswordBox, SecretBox, checked_box, require_key, store_vault, vault_contents
 
 
 router = APIRouter(prefix="/extension/credentials", tags=["Подстановка данных для входа"])
@@ -36,10 +36,13 @@ class Fill(Selection):
 
 
 class LoginToSave(Input):
-    login: str = Field(min_length=1, max_length=254)
+    login: str | None = Field(default=None, min_length=1, max_length=254)
+    local_match: bool = Field(default=False, strict=True)
 
 
 class SaveChoice(LoginToSave):
+    login_box: SecretBox | None = None
+    snapshot: str | None = Field(default=None, max_length=128)
     box: PasswordBox
     action: Literal["create", "update"]
     identity_id: str | None = Field(default=None, min_length=1, max_length=36)
@@ -127,6 +130,12 @@ def cards(body: Selection, credentials=Depends(extension_session), db: Session =
     return list_credentials(db, credentials[0], matching_cards(body, credentials))
 
 
+def login_view(data, contact):
+    if data.get("login_box"):
+        return {"login": "", "login_box": data["login_box"]}
+    return {"login": data["username"] or contact.address}
+
+
 def list_credentials(db, owner, contacts):
     if not owner.vault_key_id:
         return {"key_id": None, "items": []}
@@ -135,7 +144,7 @@ def list_credentials(db, owner, contacts):
     for contact, vault in db.execute(query):
         data, _ = vault_contents(vault, contact.user_id, contact.id)
         if data["box"]:
-            items.append({"id": contact.id, "label": contact.label, "login": data["username"] or contact.address,
+            items.append({"id": contact.id, "label": contact.label, **login_view(data, contact),
                           "address": contact.address})
     db.commit()
     return {"items": items, "key_id": owner.vault_key_id}
@@ -153,7 +162,7 @@ def selected_credentials(db, contacts, identity_id):
         contact, vault = selected
         data, _ = vault_contents(vault, contact.user_id, contact.id)
         if data["box"]:
-            result = {"login": data["username"] or contact.address, "address": contact.address,
+            result = {**login_view(data, contact), "address": contact.address,
                       "box": data["box"]}
             db.commit()
             return result
@@ -182,7 +191,7 @@ def registration_plan(db, owner, origin, host, *, app_binding=None, mobile=False
     vault = db.get(IdentityVault, contact.id)
     data, context = vault_contents(vault, owner.id, contact.id)
     if (contact.login_origin not in (None, origin) or data["username"] not in ("", contact.address)
-            or (data["box"] and not data["username"])):
+            or data.get("login_box") or (data["box"] and not data["username"] and not data.get("uses_alias"))):
         return {"state": "unavailable", "reason": "different_login"}, None
     if mobile and not data["box"]:
         # A new password on a shared card would become available to another target.
@@ -262,7 +271,11 @@ def save_registration(db, owner, body, registration, *, label, host="", origin=N
         if existing:
             contact.version += 1
     if status != "unchanged":
-        data["username"] = contact.address
+        if owner.private_vault:
+            data["username"] = ""
+            data["uses_alias"] = True
+        else:
+            data["username"] = contact.address
         data["box"] = checked_box(body.box, owner.vault_key_id, contact.id, vault.version if vault else 0, count=1)
         store_vault(db, contact.id, vault, data, context)
     db.commit()
@@ -270,7 +283,7 @@ def save_registration(db, owner, body, registration, *, label, host="", origin=N
 
 
 def matching_logins(db, contacts, login, lock=False):
-    if INVALID_TEXT.search(login):
+    if login is not None and INVALID_TEXT.search(login):
         fail(422, "INVALID_LOGIN", "Проверьте символы логина")
     # Dashboard writes lock the contact before reading its vault. Read vaults in a
     # separate statement after acquiring the same locks so a waiting save sees the latest version.
@@ -284,7 +297,7 @@ def matching_logins(db, contacts, login, lock=False):
     for contact in records:
         vault = vaults.get(contact.id)
         data, context = vault_contents(vault, contact.user_id, contact.id)
-        if (data["username"] or contact.address) == login:
+        if login is None or (not data.get("login_box") and (data["username"] or contact.address) == login):
             matches.append((contact, vault, data, context))
     return matches
 
@@ -293,20 +306,34 @@ def matching_logins(db, contacts, login, lock=False):
 def save_options(body: SaveOptions, credentials=Depends(extension_session), db: Session = Depends(get_db)):
     owner, _ = credentials
     contacts = site_contacts(owner, *authorized_site(body, credentials))
-    return login_save_options(db, owner, contacts, body.login)
+    return login_save_options(db, owner, contacts, body.login, local=body.local_match)
 
 
-def login_save_options(db, owner, contacts, login, *, include_address=False):
+def validate_match_mode(owner, login, local):
+    if owner.private_vault and not local:
+        fail(409, "PRIVATE_VAULT", "Обновите расширение или приложение Твина")
+    if local != (login is None):
+        fail(422, "INVALID_LOGIN", "Проверьте режим сохранения")
+
+
+def login_save_options(db, owner, contacts, login, *, include_address=False, local=False):
+    from .private_vault import roster
+    validate_match_mode(owner, login, local)
     items = []
-    for contact, row, data, _ in matching_logins(db, contacts, login):
+    matches = matching_logins(db, contacts, login)
+    for contact, row, data, _ in matches:
         item = {"id": contact.id, "label": contact.label, "version": row.version if row else 0, "box": data["box"]}
-        if include_address:
+        if local:
+            item.update(login_view(data, contact))
+        if include_address or local:
             item["address"] = contact.address
         items.append(item)
     items.sort(key=lambda item: (item["label"], item["id"]))
     budget = quota(db, owner)
     db.commit()
-    return {"items": items, "can_create": not items and budget["used"] < budget["limit"], "key_id": owner.vault_key_id}
+    extras = {"snapshot": roster(owner.id, matches)} if local else {}
+    return {"items": items, "can_create": (local or not items) and budget["used"] < budget["limit"],
+            "key_id": owner.vault_key_id, **extras}
 
 
 @router.post("/save")
@@ -319,6 +346,7 @@ def save_credential(body: SaveCredential, credentials=Depends(extension_session)
 
 def save_login(db, owner, body, contacts, *, label, host="", origin=None, app_binding=None):
     """Save under the caller's account lock using only cards eligible for this target."""
+    validate_match_mode(owner, body.login, body.local_match)
     updating = body.action == "update"
     if updating:
         if body.identity_id is None or body.version is None:
@@ -329,6 +357,12 @@ def save_login(db, owner, body, contacts, *, label, host="", origin=None, app_bi
 
     require_key(owner.vault_key_id, body.box.key_id)
     matches = matching_logins(db, contacts, body.login, lock=True)
+    if body.local_match and not updating:
+        from .private_vault import roster
+        # The device compared all scoped logins. A concurrent change invalidates the selection.
+        if not body.snapshot or roster(owner.id, matches) != body.snapshot:
+            fail(409, "VERSION_CONFLICT", "Список карточек изменился. Проверьте его заново")
+        matches = []
     if matches:
         contact, row, data, context = matches[0]
         if len(matches) == 1 and data["box"] == body.box.model_dump():
@@ -354,7 +388,18 @@ def save_login(db, owner, body, contacts, *, label, host="", origin=None, app_bi
         data, context = vault_contents(row, owner.id, contact.id)
         status = "created"
 
-    data["username"] = body.login
+    if body.local_match:
+        from .private_vault import checked_secret
+        if not updating:
+            if not body.login_box or body.login_box.nonce == body.box.nonce:
+                fail(422, "INVALID_LOGIN", "Нужен зашифрованный логин")
+            data["login_box"] = checked_secret(body.login_box, owner.vault_key_id, contact.id, 0)
+            # The extension and Android can store a protected login before web migration.
+            owner.private_login_used = True
+        elif body.login_box is not None:
+            fail(422, "INVALID_LOGIN", "Логин меняется в карточке")
+    else:
+        data["username"] = body.login
     data["box"] = checked_box(body.box, owner.vault_key_id, contact.id, row.version if row else 0,
                               count=None if data["box"] else 1)
     store_vault(db, contact.id, row, data, context)

@@ -16,7 +16,8 @@ from pathlib import Path
 import httpx
 from playwright.sync_api import expect, sync_playwright
 from extension_action import check_vault_action, load_extension, toolbar_popup
-from vault_fixture import encrypt_box
+from vault_fixture import encrypt_box, encrypt_login
+from loopback import local_only
 
 
 CABINET = "http://localhost:8080"
@@ -67,6 +68,7 @@ def launch(pw, folder, profile):
         args=args, ignore_default_args=["--disable-extensions"] if TEST_TOOLBAR else [],
         headless=True, locale="ru-RU", viewport={"width": 1280, "height": 900},
     )
+    local_only(context)
     context.set_default_timeout(12000)
     if TEST_TOOLBAR:
         load_extension(context, folder)
@@ -101,15 +103,19 @@ def check_password_picker(ctx, shop, account_password, original, headers, vault_
     chosen_password = secrets.token_urlsafe(27)
     vault_path = api + "/identities/" + original["id"] + "/vault"
     version = ctx.request.get(vault_path).json()["version"]
+    card_version = ctx.request.get(api + "/identities/" + original["id"]).json()["version"]
     personal = encrypt_box(vault_key, original["id"], version + 1, secrets.token_urlsafe(27))
-    saved = ctx.request.patch(vault_path, headers=headers,
-                              data={"version": version, "username": "shop-personal", "box": personal})
+    saved = ctx.request.patch(api + "/identities/" + original["id"] + "/private-vault", headers=headers,
+                              data={"version": version, "card_version": card_version, "fields_box": None, "box": personal,
+                                    "login_box": encrypt_login(vault_key, original["id"], version + 1, "shop-personal")})
     assert saved.ok
-    row = {"row": 2, "name": "Рабочий аккаунт", "origin": SHOP, "username": chosen_login}
-    preview = ctx.request.post(api + "/imports/chrome/preview", headers=headers, data={"rows": [row]})
-    assert preview.ok and preview.json()["items"][0]["status"] == "new"
+    row = {"row": 2, "name": "Рабочий аккаунт", "origin": SHOP}
+    preview = ctx.request.post(api + "/vault/private/index", headers=headers, data={})
+    assert preview.ok and len(preview.json()["items"]) == 1
     chosen = encrypt_box(vault_key, str(uuid.uuid4()), 1, chosen_password)
-    imported = ctx.request.post(api + "/imports/chrome/commit", headers=headers, data={"rows": [{**row, "box": chosen}]})
+    chosen_login_box = encrypt_login(vault_key, chosen["id"], 1, chosen_login)
+    imported = ctx.request.post(api + "/imports/chrome/private", headers=headers, data={
+        "snapshot":preview.json()["snapshot"], "rows": [{**row,"box":chosen,"login_box":chosen_login_box}]})
     assert imported.ok and imported.json()["items"][0]["status"] == "created"
     contacts = ctx.request.get(api + "/identities").json()["items"]
     alternate = next(item for item in contacts if item["label"] == row["name"] and item["login_origin"] == SHOP)

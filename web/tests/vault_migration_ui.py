@@ -19,7 +19,7 @@ def run(browser, competing=False, blocked=False):
         }""")
     account = {"email": "migration@example.test", "csrf_token": "test-only"}
     fixtures = {
-        "/me": account,
+        "/me": account, "/me/reminders": {"items": []},
         "/identities": {"items": [], "quota": {"used": 2, "limit": 3}},
         "/me/subscription": {"name": "Free", "plan_id": "free-v1"},
         "/me/forwarding": {"address": None}, "/plans": {"items": []},
@@ -36,6 +36,8 @@ def run(browser, competing=False, blocked=False):
         req = route.request
         path = urlparse(req.url).path.removeprefix("/api/v1")
         requests.append((req.url, req.headers, req.post_data))
+        if path == "/vault/private/prepare":
+            return route.fulfill(json={"ready": True, "key_id": config["key_id"], "items": []})
         if path == "/vault/key/legacy":
             reads.append(req.method)
             return route.fulfill(json={"legacy": old})

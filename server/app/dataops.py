@@ -21,7 +21,7 @@ from .billing import DAY, Order, lock_account, subscription
 from .core import LOCAL_DIR, PRODUCTION, digest, fail, now, open_seal, seal, uid
 from .db import Base, SessionLocal, get_db
 from .mail_models import MailReceipt, MailReference, MailReplyRequest, MailSpool
-from .models import Delivery, ExtensionAccess, ExtensionPairing, Identity, Message, Tombstone, User
+from .models import Delivery, ExtensionAccess, ExtensionPairing, Identity, Message, Reminder, SenderRule, Tombstone, User
 from .phone_lab import export_lab_rows, local_enabled
 from .sharing import revoke_owner_shares, sweep_shares
 
@@ -58,7 +58,15 @@ def export_rows(db: Session, user: User, at: int):
     yield "profile", {**pick(user, "id status created_at verified_at aliases_issued consent_version"),
                       "email": email, "forwarding": destination, "subscription": subscription(db, user.id)}
     for row in db.scalars(select(Identity).where(Identity.user_id == user.id).order_by(Identity.id)):
-        yield "identities", pick(row, "id label site_host extension_site login_origin note address state muted forwarding_enabled created_at")
+        data = pick(row, "id label site_host extension_site login_origin note address state muted forwarding_enabled starred folder category screen_senders created_at")
+        if row.state == "tombstoned":
+            data["note"] = ""
+        yield "identities", data
+    from .workspace import rule_view, schedule_view
+    for schedule in db.scalars(select(Reminder).where(Reminder.user_id == user.id)):
+        yield "subscriptions", schedule_view(schedule)
+    for rule in db.scalars(select(SenderRule).join(Identity).where(Identity.user_id == user.id)):
+        yield "senders", {**rule_view(rule), "identity_id": rule.identity_id}
     if local_enabled():
         yield from export_lab_rows(db, user.id)
     for row in db.scalars(select(Message).where(Message.user_id == user.id,
@@ -139,7 +147,7 @@ class ZipOutput:
 def stream_zip(db: Session, row: Export):
     output = ZipOutput()
     with zipfile.ZipFile(output, mode="w", compression=zipfile.ZIP_DEFLATED) as archive:
-        kinds = ["profile", "identities", "messages", "deliveries", "orders"]
+        kinds = ["profile", "identities", "messages", "deliveries", "orders", "subscriptions", "senders"]
         if local_enabled():
             kinds.extend(("lab_phone_lines", "lab_phone_events"))
         for kind in kinds:

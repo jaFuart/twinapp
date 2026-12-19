@@ -183,6 +183,64 @@ def check_password_import():
     print("OK: parallel imports created two vaults once; changed and exhausted quotas were rechecked on commit.")
 
 
+def check_workspace():
+    from app.private_vault import ImportPrivate, import_private, private_index
+    from app.auth import Input
+    from app.workspace import OrganizerPatch, Schedule, add_schedule, organize
+    from app.models import Reminder
+
+    owner_id = uid()
+    email = f"workspace-{owner_id}@local.test"
+    with SessionLocal.begin() as db:
+        db.add(User(id=owner_id, email=seal(email, f"user:{owner_id}:email"), email_digest=digest(email),
+                    password_hash="disabled-qa-account", verified_at=now(), vault_key_id=KEY_ID, private_vault=True))
+
+    def race(action):
+        gate = Barrier(2)
+
+        def request(index):
+            with SessionLocal() as db:
+                owner = db.get(User, owner_id)
+                gate.wait(timeout=10)
+                try:
+                    return action(index, owner, db)
+                except HTTPException as error:
+                    return error.status_code
+
+        with ThreadPoolExecutor(2) as pool:
+            return list(pool.map(request, [0, 1], timeout=20))
+
+    with SessionLocal() as db:
+        snap = private_index(Input(), lock_account(db, owner_id), db)["snapshot"]
+    records = [ImportPrivate(snapshot=snap, rows=[dict(row=1, name="Test", origin="https://shop.example",
+               box=box(uid(), 1, "test-password"), login_box=None)]) for _ in range(2)]
+
+    def submit(index, owner, db):
+        result = import_private(records[index], lock_account(db, owner.id), db)
+        return 201 if result["items"][0]["status"] == "created" else 500
+
+    assert sorted(race(submit)) == [201, 409]
+    with SessionLocal() as db:
+        ident = db.scalars(select(Identity.id).where(Identity.user_id == owner_id)).one()
+        assert db.get(User, owner_id).aliases_issued == 1
+
+    def change(index, owner, db):
+        body = OrganizerPatch(version=0, category=["Работа", "Покупки"][index], star=True)
+        return organize(ident, body, lock_account(db, owner.id), db)["organizer"]["version"]
+
+    assert sorted(race(change)) == [1, 409]
+
+    def retry(_, owner, db):
+        body = Schedule(name="Calendar", identity_id=ident, amount_minor=5000, interval="month", first_date="2027-01-31")
+        return add_schedule(body, lock_account(db, owner.id), db, "workspace-retry")["id"]
+
+    results = race(retry)
+    assert results[0] == results[1] and isinstance(results[0], str)
+    with SessionLocal() as db:
+        assert db.scalars(select(Reminder.id).where(Reminder.user_id == owner_id)).one() == results[0]
+    print("OK: private import and folder races preserved the first write, concurrent schedule retries created one row.")
+
+
 def main():
     if PRODUCTION or os.getenv("UKRYTIE_QA") != "isolated" or engine.dialect.name != "postgresql":
         raise SystemExit("Для проверки требуется отдельная тестовая PostgreSQL и UKRYTIE_QA=isolated")
@@ -246,6 +304,7 @@ def main():
     check_password_migration()
     check_password_import()
     check_extension_save()
+    check_workspace()
 
 
 if __name__ == "__main__":

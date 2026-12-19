@@ -1,5 +1,5 @@
-import { useEffect, useState } from "react";
-import type { Identity, Space } from "../data";
+import { useEffect, useRef, useState } from "react";
+import { api, type Identity, type Space } from "../data";
 import { categories, categoryOf, Icon, ServiceLogo, Tool, type SymbolName } from "./parts";
 import { pages, type Page } from "./navigation";
 import type { Design } from "./appearance";
@@ -25,38 +25,85 @@ function read(slot: string): Store {
     return {};
   }
 }
-// Only opaque identity IDs and display options belong in the browser's organizer.
-export function useOrganizer(space: Space, demo: boolean) {
+// Old browser preferences are migrated once. Real accounts use server revisions thereafter.
+export function useOrganizer(space: Space, demo: boolean, reload: () => Promise<void>, notify: (message: string) => void) {
   const slot = "twin.organizer.v1." + (demo ? "demo" : space.userId || "");
   const [cache, setCache] = useState(() => ({ slot, items: read(slot) }));
   const items = cache.slot === slot ? cache.items : read(slot);
+  const pending = useRef(new Map<string, Promise<number | null>>());
+  const [, redraw] = useState(0);
+  const scope = useRef(slot);
+  scope.current = slot;
+  function saving(c: Identity) { return pending.current.has(slot + ":" + c.id); }
   useEffect(() => {
-    const sync = () => setCache({ slot, items: read(slot) });
-    function changed(e: StorageEvent) {
-      if (e.key === slot || e.key === null) sync();
-    }
+    const sync = () => setCache({slot, items: read(slot)});
     sync();
-    window.addEventListener("storage", changed);
-    return () => window.removeEventListener("storage", changed);
-  }, [slot]);
+    if (demo) {
+      window.addEventListener("storage", sync);
+      return () => window.removeEventListener("storage", sync);
+    }
+    const legacy = read(slot);
+    const candidates = space.identities.filter(c => legacy[c.id] && c.organizer?.version === 0);
+    if (!candidates.length) return;
+    let cancelled = false;
+    async function migrate() {
+      for (const c of candidates) {
+        if (cancelled) return;
+        await api("/identities/" + c.id + "/organizer", "PATCH",
+          {...legacy[c.id], version: 0, importing: true});
+      }
+      if (!cancelled) {
+        await reload();
+        if (!cancelled) try { localStorage.removeItem(slot); sync(); } catch { /* Optional cleanup. */ }
+      }
+    }
+    migrate().catch(() => { if (!cancelled) notify("Не удалось перенести категории. Обновите страницу для повтора."); });
+    return () => { cancelled = true; };
+  }, [slot, demo]);
   function get(c: Identity) {
-    const m = items[c.id];
+    const m = !demo && c.organizer?.version ? c.organizer : items[c.id];
     return {
       category: m?.category || categoryOf(c),
       star: m?.star ?? (demo && ["c0", "c2", "c5"].includes(c.id)),
       folder: m?.folder || "active",
     };
   }
-  function change(c: Identity, patch: Meta) {
-    const next = { ...items, [c.id]: { ...items[c.id], ...patch } };
-    setCache({ slot, items: next });
-    try {
-      localStorage.setItem(slot, JSON.stringify(next));
-    } catch {
-      /* Keep the in-memory list usable. */
+  async function change(c: Identity, patch: Meta) {
+    if (demo) {
+      const next = { ...items, [c.id]: { ...items[c.id], ...patch } };
+      setCache({ slot, items: next });
+      try { localStorage.setItem(slot, JSON.stringify(next)); } catch { /* Optional preview persistence. */ }
+      return true;
+    }
+    // Serialize edits made in one tab. A conflict with another device cancels the queued edits.
+    const key = slot + ":" + c.id;
+    const previous = pending.current.get(key) || Promise.resolve(c.organizer?.version || 0);
+    const task = previous.then(async version => {
+      if (version === null || scope.current !== slot) return null;
+      try {
+        const updated = await api<Identity>("/identities/" + c.id + "/organizer", "PATCH", {version, ...patch});
+        if (scope.current !== slot) return null;
+        await reload();
+        return updated.organizer!.version;
+      } catch (e) {
+        if (scope.current === slot) {
+          notify((e as Error).message);
+          await reload().catch(() => {});
+        }
+        return null;
+      }
+    });
+    pending.current.set(key, task);
+    redraw(n=>n+1);
+    try { return (await task) !== null && scope.current === slot; }
+    finally {
+      if(pending.current.get(key)===task){
+        pending.current.delete(key);
+        redraw(n=>n+1);
+      }
     }
   }
-  return { get, change };
+  return { get, change, saving };
 }
 export type Organizer = ReturnType<typeof useOrganizer>;
 type CardsProps = {
@@ -82,7 +129,7 @@ const headings: Partial<Record<Page, [SymbolName, string, string]>> = {
   trash: [
     "Trash2",
     "Корзина пуста",
-    "Здесь появятся маски, перенесённые в корзину в этом браузере.",
+    "Здесь появятся маски, перенесённые в корзину.",
   ],
   fav: ["Bookmark", "В избранном пока пусто", "Добавьте маску в избранное с помощью закладки."],
 };
@@ -205,7 +252,7 @@ export function Cards({
       )}
       {page === "trash" && !!list.length && (
         <p className="lead">
-          Корзина хранится в этом браузере. Маски здесь можно вернуть в список. Для
+          Маски можно вернуть в список без включения приёма писем. Для
           безвозвратного удаления откройте нужную маску.
         </p>
       )}
@@ -245,6 +292,7 @@ export function Cards({
                       name={meta.star ? "BookmarkCheck" : "Bookmark"}
                       label={meta.star ? "Убрать из избранного" : "В избранное"}
                       aria-pressed={meta.star}
+                      disabled={organizer.saving(c)}
                       onClick={() => change(c, { star: !meta.star })}
                       className={"tile-star round " + (meta.star ? "saved" : "")}
                       size={16}

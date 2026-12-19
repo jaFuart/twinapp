@@ -163,7 +163,7 @@ final class FillForm {
             this.groupForApp = parent;
             ViewStructure.HtmlInfo html = n.getHtmlInfo();
             minimum = limit(attr(html, "minlength"), 0);
-            int systemMax = n.getMaxTextLength();
+            int systemMax = Build.VERSION.SDK_INT >= 28 ? n.getMaxTextLength() : -1;
             maximum = Math.min(systemMax < 0 ? Integer.MAX_VALUE : systemMax, limit(attr(html, "maxlength"), Integer.MAX_VALUE));
             pattern = !attr(html, "pattern").isEmpty();
             writable = n.isEnabled() && !hasAttr(html, "readonly") && !hasAttr(html, "disabled")

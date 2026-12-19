@@ -6,6 +6,7 @@ import {
   type ReactNode,
 } from "react";
 import { KeyRound, LockKeyhole } from "lucide-react";
+import { upgradePrivate } from "./private-vault";
 import { api, ApiError } from "./data";
 import {
   prepareUnlock,
@@ -234,6 +235,8 @@ export function VaultAccess({
       if (ticket !== generation.current) return;
       if (!config.key_id) await enable(next, config);
       if (ticket !== generation.current) return;
+      await upgradePrivate(next, () => ticket === generation.current);
+      if (ticket !== generation.current) return;
       const warning = commit?.();
       if (commit || !config.key_id) {
         configure({ key_id: next.keyId, legacy_count: 0 });
@@ -347,6 +350,7 @@ export function VaultAccess({
         </>
       ) : config ? (
         <>
+          {!managing && <p className="master-note">При первом открытии Твин перенесёт логины, заметки и ключи кодов сайтов под защиту вашего ключа. Обновите расширение и Android для входа с этими карточками.</p>}
           <h3>
             {setup
               ? "Создайте ключ хранилища"

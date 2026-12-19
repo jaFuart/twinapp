@@ -32,7 +32,7 @@ export function Cabinet({
     content = useRef<HTMLElement>(null),
     menuToggle = useRef<HTMLButtonElement>(null);
   const prefix = demo ? "#demo/" : "#app/";
-  const mail = isMail(page);
+  const mail = isMail(page) || (!demo && (page==="sms" || page==="calls"));
   const close = () => showMenu(false);
   useEffect(() => {
     close();

@@ -7,6 +7,7 @@ import uuid
 from email.message import EmailMessage
 
 import httpx
+from loopback import local_only
 from playwright.sync_api import sync_playwright,expect
 
 
@@ -28,6 +29,7 @@ def info(label): print(label,flush=True)
 with sync_playwright() as pw:
     browser=pw.chromium.launch(executable_path=chrome)
     ctx=browser.new_context(viewport={"width":1366,"height":920},locale="ru-RU",reduced_motion="reduce")
+    local_only(ctx)
     page=ctx.new_page()
     page.set_default_timeout(12000)
     page.on("pageerror",lambda e: errors.append(str(e)))

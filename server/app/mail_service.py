@@ -8,7 +8,7 @@ from .billing import current_plan, quota_period
 from .core import ALIAS_DOMAIN, digest, fail, inbound_paused, now, open_seal, outbound_paused, seal, uid
 from .mail_mime import MAX_MIME, canonical_address, parse_mime
 from .mail_models import MailForwardMarker, MailHelpThrottle, MailReceipt, MailReference, MailReplyRequest, MailSpool
-from .models import Block, Delivery, Identity, Message, User
+from .models import Block, Delivery, Identity, Message, SenderRule, User
 
 DAY = 86400
 HELP_ADDRESS = f"reply-help@notify.{ALIAS_DOMAIN}"
@@ -52,7 +52,7 @@ def rcpt_identity(db, address):
     return identity
 
 
-def accept_envelope(db, addresses, raw, envelope_from, peer="", helo="", scan_reason=""):
+def accept_envelope(db, addresses, raw, envelope_from, peer="", helo="", scan_reason="", *, scan_file=None):
     """Returning success requires the commit of both encrypted MIME and all reservations."""
     if len(raw) > MAX_MIME:
         raise SMTPRefusal("552 5.3.4 Message too large")
@@ -63,11 +63,26 @@ def accept_envelope(db, addresses, raw, envelope_from, peer="", helo="", scan_re
             raise SMTPRefusal("550 5.1.1 Separate transaction required")
         return handle_help(db, raw, envelope_from) if not scan_reason else None
     aliases = [rcpt_identity(db, addr) for addr in sorted(set(addresses))]
+    # Do not keep account locks while waiting on remote scanners.
+    parsed = parse_mime(raw)
+    files_checked = False
+    if parsed.files and not parsed.reason and not scan_reason:
+        scan_reason = "attachment_requires_scan"
+        if scan_file is not None:
+            try:
+                for _, _, blob in parsed.files:
+                    verdict = scan_file(blob)
+                    if verdict != "":
+                        scan_reason = "attachment_rejected"
+                        break
+                else:
+                    files_checked, scan_reason = True, ""
+            except (OSError, ValueError):
+                scan_reason = "scanner_unavailable"
     for user_id in sorted({item.user_id for item in aliases}):
         lock_user(db, user_id)
     # Recheck recipients after getting all owner locks and before reserving quotas.
     aliases = [rcpt_identity(db, addr) for addr in sorted(set(addresses))]
-    parsed = parse_mime(raw)
     envelope_sender = canonical_address(envelope_from)
     aligned = bool(envelope_sender and parsed.sender and
                    envelope_sender.rpartition("@")[2] == parsed.sender.rpartition("@")[2])
@@ -95,7 +110,7 @@ def accept_envelope(db, addresses, raw, envelope_from, peer="", helo="", scan_re
                            expires_at=stamp + ttl * DAY))
         db.flush()
     envelope = json.dumps({"mail_from": envelope_from, "rcpt_to": sorted(set(addresses)),
-                           "peer": str(peer), "helo": str(helo), "scan_reason": scan_reason})
+                           "peer": str(peer), "helo": str(helo), "scan_reason": scan_reason, "files_checked": files_checked})
     db.add(MailSpool(id=spool_id, created_at=stamp,
                      encrypted_mime=seal(base64.b64encode(raw).decode("ascii"), f"spool:{spool_id}:mime"),
                      encrypted_envelope=seal(envelope, f"spool:{spool_id}:envelope")))
@@ -178,9 +193,17 @@ def materialize(db, spool_id):
                 or db.get(Message, receipt.id)):
             continue
         reason = envelope.get("scan_reason") or parsed.reason or ("user_blocked" if blocked(db, identity.id, parsed.sender) else "")
+        if parsed.files and envelope.get("files_checked") is not True:
+            reason = "attachment_requires_scan"
         private_sender = parsed.sender.casefold() in {
             personal(user, "email").casefold(), personal(user, "forwarding").casefold()}
         sender_key = digest(parsed.sender.casefold())
+        rule = db.scalar(select(SenderRule).where(
+            SenderRule.identity_id == identity.id, SenderRule.sender_digest == sender_key))
+        pending = identity.screen_senders and not rule and not reason
+        if pending:
+            receipt.envelope_from_aligned = False
+        silent = bool(rule and rule.silent)
         conversation = None
         for ref in reversed(parsed.references):
             conversation = db.scalar(select(MailReference.conversation_id).where(
@@ -190,21 +213,24 @@ def materialize(db, spool_id):
                 break
         conversation = conversation or uid()
         item = message_record(user.id, identity.id, conversation, parsed.sender, parsed.subject, parsed.body,
-                              id=receipt.id, direction="in", state="quarantine" if reason else "inbox",
+                              id=receipt.id, direction="in", state="quarantine" if reason else "request" if pending else "inbox",
                               read=False, safe_reply=parsed.can_reply and not reason and not private_sender
                               and not internal_contact(parsed.sender),
                               created_at=receipt.created_at, expires_at=receipt.expires_at)
-        if not reason and identity.state == "active" and not identity.muted:
+        if not reason and not pending and not silent and identity.state == "active" and not identity.muted:
             # The owner lock orders deliveries, including workers processing older SMTP spools.
             user.inbox_sequence += 1
             item.inbox_sequence = user.inbox_sequence
         db.add(item)
         db.flush()
-        if parsed.wire_id and parsed.sender:
+        if parsed.files and not reason:
+            from .attachments import persist
+            persist(db, item, parsed.files)
+        if parsed.wire_id and parsed.sender and not reason and not pending:
             db.add(MailReference(id=uid(), identity_id=identity.id, sender_digest=sender_key,
                                  wire_digest=digest(parsed.wire_id), conversation_id=conversation, created_at=now()))
         destination = personal(user, "forwarding")
-        if (identity.state == "active" and identity.forwarding_enabled and parsed.forward and not reason
+        if (identity.state == "active" and identity.forwarding_enabled and parsed.forward and not reason and not pending and not silent
                 and destination and not private_sender and not internal_contact(destination)
                 and not internal_contact(parsed.sender) and not outbound_paused()):
             new_delivery(db, user.id, item.id, "forward", destination)

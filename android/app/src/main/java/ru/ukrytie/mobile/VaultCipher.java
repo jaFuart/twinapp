@@ -77,6 +77,43 @@ final class VaultCipher {
         return cipher;
     }
 
+    private synchronized Cipher fieldCipher(int mode, String id, int version, String kind, String nonce)
+            throws GeneralSecurityException {
+        if (locked || version < 1 || nonce.length() != 16 || (!"login".equals(kind) && !"fields".equals(kind))) {
+            throw new GeneralSecurityException();
+        }
+        Cipher cipher = Cipher.getInstance("AES/GCM/NoPadding");
+        cipher.init(mode, new SecretKeySpec(key, "AES"), new GCMParameterSpec(128, decode(nonce)));
+        String context = "twin:v3:" + kind + ":" + keyId + ":" + id + ":" + version;
+        cipher.updateAAD(context.getBytes(StandardCharsets.UTF_8));
+        return cipher;
+    }
+
+    String sealLogin(String id, int version, String nonce, String value) throws GeneralSecurityException {
+        Cipher aes = fieldCipher(Cipher.ENCRYPT_MODE, id, version, "login", nonce);
+        byte[] clear = value.getBytes(StandardCharsets.UTF_8);
+        try {
+            if (value.isEmpty() || value.codePointCount(0, value.length()) > 254 || value.indexOf(0) >= 0
+                    || !value.equals(new String(clear, StandardCharsets.UTF_8))) throw new GeneralSecurityException();
+            return ENCODER.encodeToString(aes.doFinal(clear));
+        } finally {
+            Arrays.fill(clear, (byte) 0);
+        }
+    }
+
+    String openField(String id, int version, String kind, String nonce, String ciphertext)
+            throws GeneralSecurityException {
+        Cipher aes = fieldCipher(Cipher.DECRYPT_MODE, id, version, kind, nonce);
+        byte[] clear = aes.doFinal(decode(ciphertext));
+        try {
+            return StandardCharsets.UTF_8.newDecoder().decode(java.nio.ByteBuffer.wrap(clear)).toString();
+        } catch (java.nio.charset.CharacterCodingException invalid) {
+            throw new GeneralSecurityException();
+        } finally {
+            Arrays.fill(clear, (byte) 0);
+        }
+    }
+
     String seal(String id, int version, int count, String nonce, String history) throws GeneralSecurityException {
         Cipher aes = cipher(Cipher.ENCRYPT_MODE, id, version, count, nonce);
         return ENCODER.encodeToString(aes.doFinal(history.getBytes(StandardCharsets.UTF_8)));

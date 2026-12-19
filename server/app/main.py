@@ -7,14 +7,14 @@ from fastapi.responses import JSONResponse
 from sqlalchemy import text
 from starlette.exceptions import HTTPException
 
-from . import admin, auth, billing, dataops, extension, extension_credentials, mobile_autofill, mobile_notifications, password_import, phone, phone_lab, registration_code, routes, sharing, vault
+from . import admin, attachments, auth, billing, private_vault, workspace, dataops, extension, extension_credentials, mobile_autofill, mobile_notifications, password_import, phone, phone_lab, registration_code, routes, sharing, vault
 from .core import PRODUCTION, PUBLIC_URL
 from .db import SessionLocal
 from .schema_version import HEAD
 
 app = FastAPI(title="Твин", version="0.1.0", docs_url=None if PRODUCTION else "/api/docs",
               redoc_url=None, openapi_url=None if PRODUCTION else "/api/openapi.json")
-for group in (auth, routes, billing, phone, dataops, admin, extension, extension_credentials, registration_code, mobile_autofill, mobile_notifications, password_import, sharing, vault):
+for group in (auth, routes, attachments, workspace, private_vault, billing, phone, dataops, admin, extension, extension_credentials, registration_code, mobile_autofill, mobile_notifications, password_import, sharing, vault):
     app.include_router(group.router, prefix="/api/v1")
 if phone_lab.local_enabled():
     app.include_router(phone_lab.router, prefix="/api/v1")

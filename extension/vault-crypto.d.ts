@@ -32,3 +32,8 @@ export function updatePassword(
   box: PasswordBox | null,
   password: string,
 ): Promise<PasswordBox>;
+
+export type SecretBox = Omit<PasswordBox,"count">;
+export function sealField(key: VaultKey,id: string,version: number,kind:"login"|"fields",value:string):Promise<SecretBox>;
+export function openField(key: VaultKey,id: string,kind:"login"|"fields",box: SecretBox):Promise<string>;
+export function readLogin(key: VaultKey,id:string,row:{login_box?:SecretBox;login?:string}):Promise<string>;

@@ -50,6 +50,8 @@ public final class MainActivity extends Activity {
     private static final int TEXT = InputType.TYPE_CLASS_TEXT;
     private static final int NO_SUGGEST = InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS;
     private static final int MAIL_PERMISSION = 28;
+    private static final String[] GROUPS = {"Карточки", "Избранное", "Скрытые", "Корзина"};
+    private static final String[] CATEGORIES = {"Покупки", "Подписки", "Общение", "Поездки", "Работа", "Доставка", "Без категории"};
 
     // Retained only across configuration changes. Disk and Android instance state contain no sessions or mail.
     private static final class State {
@@ -64,7 +66,7 @@ public final class MainActivity extends Activity {
         long revision;
         boolean pending, mutation, cardsLoaded, inboxLoaded;
         boolean requestingMailPermission, renewMail;
-        int used, quota = -1;
+        int used, group, quota = -1;
         String cardsCursor = "", inboxCursor = "", error = "", email = "", challenge = "";
         String connectionDraft = "";
         String draftName = "", draftSite = "", issuedName = "", issuedSite = "", issueKey = "";
@@ -76,7 +78,7 @@ public final class MainActivity extends Activity {
             cardsCursor = inboxCursor = challenge = email = "";
             draftName = draftSite = issuedName = issuedSite = issueKey = "";
             quota = -1;
-            used = 0;
+            used = group = 0;
             cardsLoaded = inboxLoaded = requestingMailPermission = renewMail = false;
         }
     }
@@ -483,6 +485,61 @@ public final class MainActivity extends Activity {
         }
     }
 
+    private boolean visible(JSONObject card) {
+        JSONObject meta = card.optJSONObject("organizer");
+        if (meta == null) return state.group == 0;
+        String folder = meta.optString("folder", "active");
+        if (state.group == 2) return "ignored".equals(folder);
+        if (state.group == 3) return "trash".equals(folder);
+        return "active".equals(folder) && (state.group == 0 || meta.optBoolean("star"));
+    }
+
+    private void changeGroup() {
+        new AlertDialog.Builder(this).setTitle("Показать карточки").setItems(GROUPS, (dialog, index) -> {
+            state.group = index;
+            draw();
+            loadCards(false);
+        }).show();
+    }
+
+    private void organize(JSONObject card, String field, Object value) {
+        String id = str(card, "id");
+        JSONObject meta = card.optJSONObject("organizer");
+        if (meta == null || state.card != card || state.screen != Screen.CARD) return;
+        int version = meta.optInt("version", -1);
+        perform(true, api -> api.organize(id, version, field, value), (a, updated) -> {
+            a.state.cards.put(id, updated);
+            a.state.card = updated;
+            a.draw();
+        });
+    }
+
+    private void organizeMenu(JSONObject card) {
+        JSONObject meta = card.optJSONObject("organizer");
+        if (meta == null || state.pending) return;
+        String folder = meta.optString("folder");
+        boolean starred = meta.optBoolean("star"), hidden = "ignored".equals(folder), trash = "trash".equals(folder);
+        if (trash) {
+            new AlertDialog.Builder(this).setTitle("Вернуть карточку?")
+                    .setMessage("Приём писем останется выключенным. Включить его можно в веб-кабинете.")
+                    .setPositiveButton("Восстановить", (d, w) -> organize(card, "folder", "active"))
+                    .setNegativeButton("Отмена", null).show();
+            return;
+        }
+        String[] items = {starred ? "Убрать из избранного" : "В избранное", "Изменить категорию",
+                hidden ? "Вернуть из скрытых" : "Скрыть", "В корзину"};
+        new AlertDialog.Builder(this).setTitle("Управление карточкой").setItems(items, (dialog, index) -> {
+            if (index == 0) organize(card, "star", !starred);
+            if (index == 1) new AlertDialog.Builder(this).setTitle("Категория")
+                    .setItems(CATEGORIES, (d, i) -> organize(card, "category", CATEGORIES[i])).show();
+            if (index == 2) organize(card, "folder", hidden ? "active" : "ignored");
+            if (index == 3) new AlertDialog.Builder(this).setTitle("Переместить в корзину?")
+                    .setMessage("Твин отключит приём писем на этот адрес и автозаполнение. Карточку можно восстановить.")
+                    .setPositiveButton("В корзину", (d, i) -> organize(card, "folder", "trash"))
+                    .setNegativeButton("Отмена", null).show();
+        }).show();
+    }
+
     private void cardsScreen() {
         ui.heading("Карточки");
         if (state.quota > 0) ui.add(ui.body, ui.text("Выдано адресов · " + state.used + " из " + state.quota, 15, PhoneLayout.MUTED, false), 4);
@@ -498,15 +555,30 @@ public final class MainActivity extends Activity {
             updateFillButton();
             action(ui.body, "Хранилище паролей", false, 8, this::vaultSettings);
         }
+        if (state.cardsLoaded && (!state.cards.isEmpty() || state.group != 0)) {
+            action(ui.body, "Папка · " + GROUPS[state.group], false, 8, this::changeGroup);
+        }
         if (state.cardsLoaded && state.cards.isEmpty()) {
             LinearLayout empty = ui.panel();
             ui.add(empty, ui.text("Пока нет карточек", 18, PhoneLayout.INK, true), 0);
             ui.add(empty, ui.text("Создайте первый адрес для сайта. Письма на этот адрес появятся в его карточке.", 15, PhoneLayout.MUTED, false), 5);
         }
+        int shown = 0;
         for (JSONObject card : state.cards.values()) {
-            ui.item(title(card, "label", "Карточка"), alias(card), disabled(card) ? "Приём отключён" : str(card, "site_host"),
+            if (!visible(card)) continue;
+            shown++;
+            JSONObject org = card.optJSONObject("organizer");
+            String info = disabled(card) ? "Приём отключён" : str(card, "site_host");
+            if (org != null) {
+                String category = str(org, "category");
+                if (!category.isEmpty()) info = category + (info.isEmpty() ? "" : " · " + info);
+                if (org.optBoolean("star")) info = "★ " + info;
+            }
+            ui.item(title(card, "label", "Карточка"), alias(card), info,
                     true, () -> { if (!state.pending) openCard(card); });
         }
+        if (shown == 0 && !state.cards.isEmpty()) ui.add(ui.body, ui.text(state.cardsCursor.isEmpty()
+                ? "В этой папке пока пусто" : "Загрузите ещё карточки для поиска в этой папке", 15, PhoneLayout.MUTED, false), 12);
         if (!state.cardsCursor.isEmpty()) action(ui.body, "Ещё карточки", false, 12, () -> loadCards(true));
     }
 
@@ -738,6 +810,13 @@ public final class MainActivity extends Activity {
                 startActivity(manage);
             });
         }
+        JSONObject meta = card.optJSONObject("organizer");
+        if (meta != null) {
+            String category = str(meta, "category");
+            String caption = (meta.optBoolean("star") ? "★ " : "") + (category.isEmpty() ? "Категория и папка" : category);
+            if ("trash".equals(str(meta, "folder"))) caption = "Восстановить из корзины";
+            action(contact, caption, false, 8, () -> organizeMenu(card));
+        }
         String note = str(card, "note");
         if (!note.isEmpty()) ui.add(contact, ui.text(note, 15, PhoneLayout.INK, false), 10);
         ui.add(ui.body, ui.text("Входящие", 22, PhoneLayout.INK, true), 22);
@@ -750,8 +829,8 @@ public final class MainActivity extends Activity {
         for (JSONObject mail : state.inbox.values()) {
             String stamp = time(mail);
             boolean unread = !mail.optBoolean("read");
-            String meta = unread ? (stamp.isEmpty() ? "Новое" : "Новое · " + stamp) : stamp;
-            ui.item(title(mail, "subject", "Без темы"), str(mail, "sender"), meta, unread,
+            String readLabel = unread ? (stamp.isEmpty() ? "Новое" : "Новое · " + stamp) : stamp;
+            ui.item(title(mail, "subject", "Без темы"), str(mail, "sender"), readLabel, unread,
                     () -> { if (!state.pending) openLetter(mail); });
         }
         if (!state.inboxCursor.isEmpty()) action(ui.body, "Ещё письма", false, 12, () -> reloadInbox(true));

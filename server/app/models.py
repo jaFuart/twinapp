@@ -12,6 +12,8 @@ class User(Base):
     email_digest: Mapped[str] = mapped_column(String(64), unique=True)
     password_hash: Mapped[str] = mapped_column(Text)
     vault_key_id: Mapped[str | None] = mapped_column(String(43))
+    private_vault: Mapped[bool] = mapped_column(Boolean, default=False, server_default=false())
+    private_login_used: Mapped[bool] = mapped_column(Boolean, default=False, server_default=false())
     created_at: Mapped[int] = mapped_column(default=now)
     verified_at: Mapped[int | None]
     forwarding: Mapped[str | None] = mapped_column(Text)
@@ -78,6 +80,11 @@ class Identity(Base):
     address: Mapped[str | None] = mapped_column(String(254), unique=True)
     state: Mapped[str] = mapped_column(String(24), default="active")
     muted: Mapped[bool] = mapped_column(Boolean, default=False)
+    screen_senders: Mapped[bool] = mapped_column(Boolean, default=False, server_default=false())
+    starred: Mapped[bool] = mapped_column(Boolean, default=False, server_default=false())
+    folder: Mapped[str] = mapped_column(String(12), default="active", server_default="active")
+    category: Mapped[str] = mapped_column(String(40), default="", server_default="")
+    organizer_version: Mapped[int] = mapped_column(default=0, server_default="0")
     forwarding_enabled: Mapped[bool] = mapped_column(Boolean, default=False)
     version: Mapped[int] = mapped_column(default=1)
     created_at: Mapped[int] = mapped_column(default=now)
@@ -132,6 +139,38 @@ class Block(Base):
     sender_digest: Mapped[str] = mapped_column(String(64))
     sender: Mapped[str] = mapped_column(Text)
     created_at: Mapped[int] = mapped_column(default=now)
+
+
+class SenderRule(Base):
+    __tablename__ = "sender_rules"
+    __table_args__ = (UniqueConstraint("identity_id", "sender_digest"),)
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=uid)
+    identity_id: Mapped[str] = mapped_column(ForeignKey("identities.id", ondelete="CASCADE"), index=True)
+    sender_digest: Mapped[str] = mapped_column(String(64))
+    sender: Mapped[str] = mapped_column(Text)
+    silent: Mapped[bool] = mapped_column(Boolean, default=False)
+    created_at: Mapped[int] = mapped_column(default=now)
+
+
+class Reminder(Base):
+    """Owner-entered subscription schedule, independent of Twin billing."""
+    __tablename__ = "renewal_reminders"
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=uid)
+    user_id: Mapped[str] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    identity_id: Mapped[str | None] = mapped_column(ForeignKey("identities.id", ondelete="SET NULL"), index=True)
+    version: Mapped[int] = mapped_column(default=1)
+    details: Mapped[str] = mapped_column(Text)
+    created_at: Mapped[int] = mapped_column(default=now)
+
+
+class Attachment(Base):
+    __tablename__ = "mail_attachments"
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=uid)
+    message_id: Mapped[str] = mapped_column(ForeignKey("messages.id", ondelete="CASCADE"), index=True)
+    filename: Mapped[str] = mapped_column(Text)
+    mime: Mapped[str] = mapped_column(String(120))
+    size: Mapped[int]
+    content: Mapped[str] = mapped_column(Text, deferred=True)
 
 
 class Message(Base):

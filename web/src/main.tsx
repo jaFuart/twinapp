@@ -26,6 +26,8 @@ import { features } from "./iris/content";
 import { Appearance, useDesign } from "./iris/appearance";
 import { Cards, useOrganizer } from "./iris/cards";
 import { Mailbox, Compose, type MailSelection } from "./iris/mail";
+import { Renewals } from "./iris/renewals";
+import { PasswordMonitor } from "./iris/security";
 import { Overview, Preview } from "./iris/overview";
 import { Cabinet } from "./iris/cabinet";
 import { SignIn, Profile, Info, Find } from "./iris/dialogs";
@@ -50,6 +52,7 @@ import "./iris/cabinet.css";
 import "./iris/overlays.css";
 import "./style.css";
 import "./iris/integration.css";
+import "./iris/workspace.css";
 
 type Session = {
   id: string;
@@ -57,7 +60,7 @@ type Session = {
   status?: string;
   csrf_token: string;
   mfa_enabled: boolean;
-  features?: { phone_lab?: boolean };
+  features?: { phone_lab?: boolean; private_vault?: boolean };
 };
 const errorMessage = (e: unknown) =>
   e instanceof Error ? e.message : "Не удалось завершить действие.";
@@ -109,7 +112,7 @@ function Dashboard() {
   const inCabinet = view.kind === "app" || view.kind === "demo";
   const demo = view.kind === "demo" || offline;
   const space = demo || !account ? sandbox : account;
-  const organizer = useOrganizer(space, demo || !account);
+  const organizer = useOrganizer(space, demo || !account, reload, notify);
   const signInRequired = !offline && !account && (view.kind === "app" || isTokenAction(view));
   const active = inCabinet && !signInRequired;
   const site = view.kind === "site";
@@ -417,6 +420,12 @@ function Dashboard() {
     return () => clearInterval(id);
   }, [account, demo, active, overlay, moreBusy]);
 
+  useEffect(()=>{
+    function refreshed(){ if(account && !demo) reload().catch(()=>{}); }
+    window.addEventListener("twin-private-upgrade",refreshed);
+    return ()=>window.removeEventListener("twin-private-upgrade",refreshed);
+  },[account,demo]);
+
   async function copy(value: string) {
     try {
       await navigator.clipboard.writeText(value);
@@ -460,7 +469,7 @@ function Dashboard() {
       return;
     }
     const ticket = epoch.current;
-    if (!m.read) {
+    if (!m.read && !m.channel) {
       if (!demo) {
         try {
           await api("/messages/" + m.id + "/read", "POST");
@@ -477,19 +486,23 @@ function Dashboard() {
       if (demo) setDemo(mark);
       else setAccount((s) => s && mark(s));
     }
-    if (!isMail(page) || !active) go("inbox");
+    if ((!isMail(page) && !(m.channel && ["sms","calls"].includes(page))) || !active) go("inbox");
     close();
     selectMail({ id: m.id, reply });
   }
   function search(value: string) {
-    if (!isCards(page) && !isMail(page)) go("cards");
+    if (!isCards(page) && !isMail(page) && !["sms","calls"].includes(page)) go("cards");
     filter(value);
     selectMail({});
   }
   const pick = (c: Identity) => show({ kind: "contact", id: c.id });
-  const a: Actions = { space, demo: demo || !account, setDemo, reload, notify, close };
+  function replaceMessage(message:Message) {
+    setAccount(current=>current && current.userId===space.userId ?
+      {...current,messages:current.messages.map(m=>m.id===message.id?message:m)} : current);
+  }
+  const a: Actions = { space, demo: demo || !account, setDemo, reload, notify, close, replaceMessage };
   const selected = space.identities.find((c) => c.id === overlay?.id);
-  const unread = space.messages.filter((m) => m.direction === "inbound" && !m.read).length;
+  const unread = space.messages.filter((m) => m.direction === "inbound" && !m.read && !["quarantine", "request"].includes(m.state)).length;
   const needCheck = checking && privateRoute;
   const unavailable = !!failed && signInRequired;
   const siteKey = path.startsWith("feature/") || path === "plans" ? path : "home";
@@ -584,9 +597,13 @@ function Dashboard() {
             design={design}
             organizer={organizer}
           />
-        ) : isMail(page) ? (
+        ) : page === "watch" && !demo ? (
+          <PasswordMonitor space={space} openCard={c=>show({kind:"contact",id:c.id,panel:"vault"})}/>
+        ) : page === "pay" && !demo ? (
+          <Renewals actions={a}/>
+        ) : isMail(page) || (!demo && (page==="sms" || page==="calls")) ? (
           <Mailbox
-            key={page}
+            key={location.hash}
             actions={a}
             page={page}
             query={query}
@@ -691,10 +708,10 @@ function Dashboard() {
             <CreateContact
               {...a}
               initial={draft}
-              created={(id, generate) => {
+              created={(id, generate, addFields) => {
                 filter("");
                 setDraft("");
-                show({ kind: "contact", id, panel: generate ? "vault" : "mail", generate });
+                show({ kind: "contact", id, panel: generate || addFields ? "vault" : "mail", generate, addFields });
               }}
             />
           </Modal>
@@ -747,6 +764,7 @@ function Dashboard() {
                 organizer={organizer}
                 initialPanel={overlay.panel}
                 generate={overlay.generate}
+                addFields={overlay.addFields}
                 openLogin={login}
                 openSettings={() => go("settings")}
                 openMail={() => {

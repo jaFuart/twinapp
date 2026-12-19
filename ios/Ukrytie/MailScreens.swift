@@ -9,7 +9,14 @@ struct CardScreen: View {
     @StateObject private var inbox = PagedItems<Mail>()
     @State private var opened: Set<UUID> = []
 
-    init(client: APIClient, card: Card) {
+    @State private var saving = false
+    @State private var movingToTrash = false
+    @State private var editError: String?
+    private let changed: (Card) -> Void
+    private let categories = ["Покупки", "Подписки", "Общение", "Поездки", "Работа", "Доставка", "Без категории"]
+
+    init(client: APIClient, card: Card, changed: @escaping (Card) -> Void = { _ in }) {
+        self.changed = changed
         self.client = client
         _card = State(initialValue: card)
     }
@@ -28,6 +35,31 @@ struct CardScreen: View {
                     Label("Приём писем отключён", systemImage: "pause.circle")
                 }
                 if let note = card.note, !note.isEmpty { Text(note).foregroundStyle(.secondary) }
+            }
+            if let meta = card.organizer {
+                Section("Папка и категория") {
+                    if meta.folder == "trash" {
+                        Text("После восстановления приём писем останется выключенным. Включить его можно в веб-кабинете.")
+                            .foregroundStyle(.secondary)
+                        Button("Восстановить") { Task { await edit(folder: "active") } }
+                    } else {
+                        Button(meta.star ? "Убрать из избранного" : "В избранное") { Task { await edit(star: !meta.star) } }
+                        Menu(meta.category?.isEmpty == false ? meta.category ?? "Категория" : "Категория") {
+                            ForEach(categories, id: \.self) { category in
+                                Button(category) { Task { await edit(category: category) } }
+                            }
+                        }
+                        Button(meta.folder == "ignored" ? "Вернуть из скрытых" : "Скрыть") {
+                            Task { await edit(folder: meta.folder == "ignored" ? "active" : "ignored") }
+                        }
+                        Button("В корзину", role: .destructive) { movingToTrash = true }
+                            .confirmationDialog("Приём писем и автозаполнение для этой карточки отключатся.",
+                                                isPresented: $movingToTrash, titleVisibility: .visible) {
+                                Button("В корзину", role: .destructive) { Task { await edit(folder: "trash") } }
+                            }
+                    }
+                    if let editError { ErrorRow(text: editError) }
+                }.disabled(saving || inbox.loading)
             }
             Section("Входящие") {
                 ForEach(inbox.items) { mail in
@@ -63,13 +95,29 @@ struct CardScreen: View {
         .refreshable { await load() }
     }
 
+    @MainActor private func edit(star: Bool? = nil, folder: String? = nil, category: String? = nil) async {
+        guard !saving, !inbox.loading else { return }
+        saving = true
+        editError = nil
+        defer { saving = false }
+        do {
+            let updated = try await client.organize(card, star: star, folder: folder, category: category)
+            guard account.client === client else { return }
+            card = updated
+            changed(updated)
+        } catch {
+            if !Task.isCancelled, !account.sessionExpired(error, for: client) { editError = error.localizedDescription }
+        }
+    }
+
     @MainActor private func load(append: Bool = false) async {
+        guard !saving else { return }
         let cardID = card.id
         await inbox.load(append: append, session: account, client: client) { cursor in
             if !append {
                 let updated = try await client.card(id: cardID)
                 try Task.checkCancellation()
-                if account.client === client { card = updated }
+                if account.client === client { if card != updated { changed(updated) }; card = updated; editError = nil }
             }
             let page = try await client.inbox(cardID: cardID, cursor: cursor)
             return (page.items, page.nextCursor)

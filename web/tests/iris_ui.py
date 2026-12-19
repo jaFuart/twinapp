@@ -7,6 +7,7 @@ import httpx
 from playwright.sync_api import expect, sync_playwright
 
 from chromium_registration import CABINET, verified_account
+from loopback import local_only
 
 
 def button(scope, name):
@@ -98,7 +99,7 @@ def organize(page, host):
     page.locator('.aside a[href="#app/cards"]').click()
     card.click()
     button(dialog, "В корзину").click()
-    expect(dialog.get_by_text(re.compile("Сама корзина видна"))).to_be_visible()
+    expect(dialog.get_by_text(re.compile("Корзина синхронизируется на всех устройствах"))).to_be_visible()
     button(dialog, "В корзину").click()
     expect(card).to_have_count(0)
     page.locator('.aside a[href="#app/trash"]').click()
@@ -133,6 +134,7 @@ def run():
     with sync_playwright() as pw, httpx.Client(timeout=10, trust_env=False) as client:
         browser = pw.chromium.launch(executable_path=os.getenv("PLAYWRIGHT_CHROMIUM_EXECUTABLE"))
         page = browser.new_page(locale="ru-RU", reduced_motion="reduce", service_workers="block")
+        local_only(page.context)
         page.set_default_timeout(10000)
         calls, errors = [], []
         page.on("pageerror", lambda exc: errors.append(str(exc)))

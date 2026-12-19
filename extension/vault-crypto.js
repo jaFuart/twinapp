@@ -156,3 +156,44 @@ export async function updatePassword(vault, id, currentVersion, box, password) {
     ...old.slice(0, 4),
   ]);
 }
+
+// Separate authenticated domains keep the login available to the password
+// picker without including private notes or the authenticator in its response.
+function privateParams(kind, { key_id, id, version, nonce }) {
+  if (!["login", "fields"].includes(kind) || !/^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(id)
+      || !Number.isSafeInteger(version) || version < 1 || nonce.length !== 16)
+    throw new Error("Проверьте версию и формат карточки.");
+  return { name:"AES-GCM", iv: decode(nonce), tagLength:128,
+    additionalData:utf8.encode(["twin","v3",kind,key_id,id,version].join(":")) };
+}
+
+export async function sealField(vault, id, version, kind, value) {
+  const header = { key_id:vault.keyId, id, version, nonce:encode(crypto.getRandomValues(new Uint8Array(12))) };
+  if (typeof value !== "string" || !value || /[\u0000\ud800-\udfff]/u.test(value))
+    throw new Error("Некорректное значение в карточке.");
+  const bytes = utf8.encode(value);
+  try {
+    if (bytes.length > 36848) throw new Error("Сократите текст в карточке.");
+    const data = await crypto.subtle.encrypt(privateParams(kind, header), vault.key, bytes);
+    return {...header,ciphertext:encode(new Uint8Array(data))};
+  } finally {bytes.fill(0);}
+}
+
+export async function openField(vault, id, kind, box) {
+  if (!box || box.id!==id || box.key_id!==vault.keyId)
+    throw new Error("Не совпадают ключ и карточка.");
+  let bytes;
+  try {
+    bytes=new Uint8Array(await crypto.subtle.decrypt(privateParams(kind,box), vault.key, decode(box.ciphertext)));
+    return new TextDecoder("utf-8",{fatal:true}).decode(bytes);
+  } catch {
+    throw new Error("Не удалось проверить подлинность полей карточки.");
+  } finally {bytes?.fill(0);}
+}
+
+export async function readLogin(vault, id, row) {
+  const login = row.login_box ? await openField(vault, id, "login", row.login_box) : row.login;
+  if (typeof login!=="string" || !login || [...login].length>254 || login.includes("\0"))
+    throw new Error("Проверьте логин в карточке.");
+  return login;
+}

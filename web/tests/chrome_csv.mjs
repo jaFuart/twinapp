@@ -147,3 +147,11 @@ assert.throws(() => parseChromeCsv("я".repeat(4 * 1024 * 1024 + 1)), /8 МиБ/
 console.log(
   "PASS Chrome CSV parsing, exact credentials, multiline row numbers, safe diagnostics and import limits",
 );
+
+
+for (const [user, secret] of [["a".repeat(90), "Test-secret"], ["tester", "B".repeat(120)]]) {
+  const confidential = user.length > 80 ? user : secret;
+  const [entry] = parseChromeCsv(header + "\n" + [confidential, "https://shop.example/login", user, secret, ""].join(","));
+  assert.equal(entry.name, "shop.example");
+  assert.ok(!entry.name.includes(confidential.slice(0, 80)));
+}

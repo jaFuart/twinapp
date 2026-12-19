@@ -1,5 +1,6 @@
 export interface Identity {
   demoPhone?: string;
+  organizer?: { star: boolean; category: string; folder: "active" | "ignored" | "trash"; version: number };
   id: string;
   label: string;
   site_host: string | null;
@@ -11,6 +12,7 @@ export interface Identity {
     address: string;
     state: string;
     muted: boolean;
+    screen_senders?: boolean;
     forwarding_enabled: boolean;
     forwarding_effective?: boolean;
   };
@@ -28,6 +30,10 @@ export interface Message {
   direction: string;
   state: string;
   safe_reply?: boolean;
+  forward_state?: string;
+  attachments?: {id: string; name: string; type: string; size: number}[];
+  channel?: "sms" | "call" | "event" | "reminder";
+  lab?: boolean;
 }
 export interface Plan {
   id: string;
@@ -59,8 +65,29 @@ export interface Forward {
   address: string | null;
   pending_address: string | null;
 }
+export interface Renewal {
+  id: string;
+  version: number;
+  name: string;
+  identity_id: string | null;
+  amount_minor: number;
+  first_date: string;
+  interval: "week" | "month" | "quarter" | "year" | "once";
+  notice_days: number;
+  card_name?: string;
+  last4: string;
+  active: boolean;
+}
+export interface Activity {
+  id: string; identity_id: string; created_at: number;
+  number: string; kind: "sms" | "call"; direction: "in" | "out";
+  text?: string; state: string; lab: boolean;
+}
 export interface Space {
+  reminders?: Renewal[];
+  activity?: Activity[];
   phoneLab: boolean;
+  privateVault?: boolean;
   userId?: string;
   mfa?: boolean;
   identities: Identity[];
@@ -291,20 +318,25 @@ export async function fetchSpace(me: {
   id?: string;
   mfa_enabled?: boolean;
   email: string;
-  features?: { phone_lab?: boolean };
+  features?: { phone_lab?: boolean; private_vault?: boolean };
 }): Promise<Space> {
-  const [ids, msgs, forwarding, subscription, catalog] = await Promise.all([
+  const [ids, msgs, forwarding, subscription, catalog, reminders, activity] = await Promise.all([
     api<{ items: Identity[]; quota: Space["quota"] }>("/identities?limit=100"),
     api<{ items: Message[]; next_cursor: string | null }>("/messages?limit=50"),
     api<Forward>("/me/forwarding"),
     api<Subscription>("/me/subscription"),
     api<Catalog>("/plans"),
+    api<{items: Renewal[]}>("/me/reminders"),
+    me.features?.phone_lab ? api<{items: Activity[]}>("/me/activity") : {items: []},
   ]);
   return {
     userId: me.id,
     mfa: me.mfa_enabled,
     phoneLab: me.features?.phone_lab === true,
+    privateVault: me.features?.private_vault === true,
     identities: ids.items,
+    reminders: reminders.items,
+    activity: activity.items,
     messages: msgs.items.map(normalizeMessage),
     nextCursor: msgs.next_cursor,
     quota: ids.quota,
@@ -350,9 +382,12 @@ export function deliveryLabel(state: string) {
     (
       {
         queued: "В очереди",
+        submitting: "Отправляем",
+        failed: "Ошибка доставки",
         deferred: "Доставка отложена",
         accepted_by_provider: "Принято почтовым провайдером",
         quarantine: "В карантине",
+        request: "Запрос от отправителя",
         unknown_after_submit: "Результат уточняется",
         cancelled: "Отменено",
         bounced: "Возвращено",

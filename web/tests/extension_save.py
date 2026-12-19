@@ -64,7 +64,8 @@ def check_save_actions(context, shop, base, site, account_password, vault_key, m
     def history():
         response = context.request.get(target)
         assert response.ok
-        assert all(value not in response.text() for value in [original, changed, vault_key])
+        assert all(value not in response.text() for value in [original, changed, vault_key, login])
+        assert response.json()["login_box"]["id"] == created["id"] and not response.json()["username"]
         return passwords(vault_key, created["id"], response.json())
 
     assert history() == [original]

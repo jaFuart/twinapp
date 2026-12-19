@@ -1,6 +1,7 @@
 import { useEffect, useState, useRef, type FormEvent } from "react";
 import { Mail, ShieldOff, Send, ShieldCheck, KeyRound, Phone, Share2 } from "lucide-react";
 import { IdentityCredentials } from "./vault";
+import { FileLinks, SenderDecision, Senders } from "./iris/senders";
 import { PhoneLab } from "./phone-lab";
 import { ContactSharing } from "./sharing";
 import { verificationCode } from "./mail-code";
@@ -22,6 +23,7 @@ export type Actions = {
   space: Space;
   demo: boolean;
   setDemo: (f: (s: Space) => Space) => void;
+  replaceMessage: (message:Message) => void;
   reload: () => Promise<void>;
   notify: (s: string) => void;
   close: () => void;
@@ -34,8 +36,9 @@ export function CreateContact({
   notify,
   initial = "",
   created,
-}: Actions & { initial?: string; created: (id: string, generate: boolean) => void }) {
+}: Actions & { initial?: string; created: (id: string, generate: boolean, addFields: boolean) => void }) {
   const draft = draftSite(initial);
+  const [addFields, setAddFields] = useState(false);
   const [generate, setGenerate] = useState(!!initial && !demo);
   const [label, setLabel] = useState(draft.label),
     [site, setSite] = useState(draft.site),
@@ -91,7 +94,7 @@ export function CreateContact({
           {
             label: label.trim(),
             site_host: host || null,
-            note: note.trim() || null,
+
           },
           { "Idempotency-Key": key.current },
         );
@@ -99,7 +102,7 @@ export function CreateContact({
         await reload();
       }
       notify(demo ? "Тестовая маска создана" : "Маска создана");
-      created(id, generate);
+      created(id, generate, addFields);
     } catch (e) {
       setErr((e as Error).message);
     } finally {
@@ -151,7 +154,7 @@ export function CreateContact({
           </button>
         ))}
       </div>
-      <label>
+      {demo && <label>
         Заметка <small>необязательно</small>
         <textarea
           maxLength={500}
@@ -159,7 +162,7 @@ export function CreateContact({
           value={note}
           onChange={(e) => setNote(e.target.value)}
         />
-      </label>
+      </label>}
       {!demo && (
         <label className="check">
           <input
@@ -168,6 +171,12 @@ export function CreateContact({
             onChange={(e) => setGenerate(e.target.checked)}
           />
           Предложить пароль в зашифрованном хранилище
+        </label>
+      )}
+      {!demo && !generate && (
+        <label className="check">
+          <input type="checkbox" checked={addFields} onChange={(e) => setAddFields(e.target.checked)} />
+          Добавить защищённую заметку после создания
         </label>
       )}
       {demo && <p className="notice">В деморежиме адрес существует только в этой вкладке.</p>}
@@ -192,6 +201,7 @@ export function ContactDetails({
   organizer,
   openLetter,
   generate = false,
+  addFields = false,
   ...a
 }: Actions & {
   id: string;
@@ -203,10 +213,12 @@ export function ContactDetails({
   organizer: Organizer;
   openLetter: (message: Message) => void;
   generate?: boolean;
+  addFields?: boolean;
 }) {
   const c = a.space.identities.find((x) => x.id === id)!;
   const [panel, setPanel] = useState<"mail" | "vault" | "phone" | "share">(initialPanel);
   const [archive, setArchive] = useState(false);
+  const [confirmSite, setConfirmSite] = useState(false);
   const contactTip = useRef<HTMLDetailsElement>(null);
   const [removing, setRemoving] = useState(false),
     [typed, setTyped] = useState(""),
@@ -277,17 +289,24 @@ export function ContactDetails({
           ),
         }));
       else {
+        if (confirmSite) {
+          await api("/auth/step-up", "POST", {password,code:factor.trim()||null});
+          setConfirmSite(false);
+        }
         await api("/identities/" + id, "PATCH", {
           version: c.version,
-          ...data,
+          label:data.label,site_host:data.site_host,
         });
         await a.reload();
       }
       setEdit(false);
       setError("");
     } catch (e) {
+      if(e instanceof ApiError && e.code==="STEP_UP_REQUIRED") setConfirmSite(true);
       setError((e as Error).message);
     } finally {
+      setPassword("");
+      setFactor("");
       setBusy(false);
     }
   }
@@ -401,10 +420,17 @@ export function ContactDetails({
         Сайт
         <input maxLength={253} value={site} onChange={(e) => setSite(e.target.value)} />
       </label>
-      <label>
+      {!a.demo && (site.trim() !== (c.site_host || "")) && <p className="notice">После сохранения автозаполнение будет доступно для нового сайта. Сверьте его адрес.</p>}
+      {confirmSite && <>
+        <label>Пароль аккаунта<input required type="password" autoComplete="current-password" value={password}
+          onChange={e=>setPassword(e.target.value)}/></label>
+        {a.space.mfa && <label>Код подтверждения Твина<input required inputMode="numeric" autoComplete="one-time-code"
+          value={factor} onChange={e=>setFactor(e.target.value)}/></label>}
+      </>}
+      {a.demo && <label>
         Заметка
         <textarea maxLength={500} value={note} onChange={(e) => setNote(e.target.value)} />
-      </label>
+      </label>}
       {error && <p className="error">{error}</p>}
       <button className="btn primary" disabled={busy}>
         Сохранить
@@ -416,6 +442,9 @@ export function ContactDetails({
           setLabel(c.label);
           setSite(c.site_host || "");
           setNote(c.note || "");
+          setConfirmSite(false);
+          setPassword("");
+          setFactor("");
           setEdit(false);
           setError("");
         }}
@@ -438,12 +467,12 @@ export function ContactDetails({
   const { get, change } = organizer;
   const meta = get(c);
   const active = meta.folder === "active";
-  const move = (folder: "active" | "ignored" | "trash") => {
-    change(c, { folder });
+  const move = async (folder: "active" | "ignored" | "trash") => {
+    if (!await change(c, { folder })) return;
     a.close();
     a.notify(
       folder === "ignored"
-        ? "Маска скрыта в этом браузере"
+        ? "Маска скрыта"
         : folder === "trash"
           ? "Маска в корзине. Приём писем отключён."
           : "Маска возвращена в общий список",
@@ -453,7 +482,7 @@ export function ContactDetails({
     (m) =>
       m.identity_id === id &&
       m.direction === "inbound" &&
-      !m.state.includes("quarant") &&
+      !["request", "quarantine"].includes(m.state) &&
       verificationCode(m.subject || "", m.body_text || ""),
   );
   const code = latest ? verificationCode(latest.subject || "", latest.body_text || "") : null;
@@ -464,6 +493,7 @@ export function ContactDetails({
         <Tool
           name="X"
           label="Закрыть карточку"
+          disabled={organizer.saving(c)}
           onClick={a.close}
           className="round app-small"
           size={19}
@@ -480,6 +510,7 @@ export function ContactDetails({
                   <Tool
                     name="UserRoundX"
                     label="Скрыть маску"
+                    disabled={organizer.saving(c)}
                     onClick={() => move("ignored")}
                     className="round app-small"
                     size={17}
@@ -487,13 +518,14 @@ export function ContactDetails({
                   <Tool
                     name={meta.star ? "BookmarkCheck" : "Bookmark"}
                     label={meta.star ? "Убрать из избранного" : "В избранное"}
+                    disabled={organizer.saving(c)}
                     onClick={() => change(c, { star: !meta.star })}
                     className={"round app-small " + (meta.star ? "save-on" : "")}
                     size={17}
                   />
                 </>
               ) : (
-                <button className="app-btn" onClick={() => move("active")}>
+                <button className="app-btn" disabled={organizer.saving(c)} onClick={() => move("active")}>
                   <Icon name="Undo2" size={17} />
                   {meta.folder === "trash" ? "Восстановить" : "Вернуть в список"}
                 </button>
@@ -502,6 +534,7 @@ export function ContactDetails({
                 <Tool
                   name="Trash2"
                   label="В корзину"
+                  disabled={organizer.saving(c)}
                   onClick={() => setArchive(true)}
                   className="round app-small"
                   size={17}
@@ -538,8 +571,7 @@ export function ContactDetails({
                 заново.
               </p>
               <p className="notice">
-                Сама корзина видна только в этом браузере. На других устройствах маска останется
-                в списке с отключённым адресом.
+                {a.demo ? "Изменение останется в деморежиме." : "Корзина синхронизируется на всех устройствах."}
               </p>
               {error && (
                 <p className="error" role="alert">
@@ -556,9 +588,9 @@ export function ContactDetails({
                 </button>
                 <button
                   className="btn primary"
-                  disabled={busy}
+                  disabled={busy || organizer.saving(c)}
                   onClick={() =>
-                    c.email_alias.state === "active"
+                    a.demo && c.email_alias.state === "active"
                       ? update({ state: "disabled" }, () => move("trash"))
                       : move("trash")
                   }
@@ -726,10 +758,12 @@ export function ContactDetails({
                 </div>
               ) : panel === "vault" ? (
                 <IdentityCredentials
+                  cardVersion={c.version}
+                  alias={c.email_alias.address}
                   key={id}
                   id={id}
                   demo={a.demo}
-                  suggest={generate ? c.email_alias.address : undefined}
+                  suggest={generate ? c.email_alias.address : addFields ? "" : undefined}
                 />
               ) : panel === "phone" && a.space.phoneLab ? (
                 <PhoneLab key={id} identityId={id} demo={a.demo} />
@@ -913,6 +947,12 @@ export function ContactDetails({
                       disabled={busy}
                       onChange={() => update({ muted: !c.email_alias.muted })}
                     />
+                    {!a.demo && <>
+                      <Toggle label="Запросы от новых отправителей" description="Проверяйте первый контакт до пересылки и уведомлений."
+                        on={!!c.email_alias.screen_senders} disabled={busy}
+                        onChange={()=>update({screen_senders: !c.email_alias.screen_senders})}/>
+                      <Senders id={id}/>
+                    </>}
                     {blocks.length > 0 && (
                       <div>
                         <h3>Заблокированные отправители</h3>
@@ -962,7 +1002,9 @@ export function ContactDetails({
                   </div>
                 </details>
               </div>
-              <div className="sheet-box notes">
+              {!a.demo ? (<button className="sheet-box between" onClick={()=>setPanel("vault")}>
+                <span>Заметки и личные поля</span><Icon name="LockKeyhole" size={16}/>
+              </button>) : <div className="sheet-box notes">
                 <div className="field-line wide">
                   <span>Заметка</span>
                   <div className="field-contents">
@@ -989,7 +1031,7 @@ export function ContactDetails({
                     )}
                   </div>
                 </div>
-              </div>
+              </div>}
             </>
           )}
         </>
@@ -1008,7 +1050,7 @@ export function Letter({
   startReply?: boolean;
 }) {
   const code =
-    m.direction === "inbound" && !m.state.includes("quarant")
+    m.direction === "inbound" && !["request", "quarantine"].includes(m.state)
       ? verificationCode(m.subject || "", m.body_text || "")
       : null;
 
@@ -1121,12 +1163,17 @@ export function Letter({
         </div>
         <time>{dateLabel(m.created_at)}</time>
       </button>
+      {m.state==="request" && <SenderDecision a={a} message={m}/>}
+      <FileLinks message={m}/>
       <div className="letter-body">{m.body_text || "Текст недоступен."}</div>
       {code && (
         <>
           <CodeButton code={code} />
           <p className="subtle">Нажмите на код, чтобы скопировать его.</p>
         </>
+      )}
+      {m.direction === "inbound" && m.forward_state && (
+        <p className="notice">Пересылка · {deliveryLabel(m.forward_state)}</p>
       )}
       {m.direction === "outbound" && (
         <p className="notice">Статус отправки: {deliveryLabel(m.state)}</p>
@@ -1138,7 +1185,7 @@ export function Letter({
           <small>{deliveryLabel(x.state)}</small>
         </div>
       ))}
-      {m.direction !== "outbound" && m.safe_reply === false && (
+      {m.direction !== "outbound" && m.state !== "request" && m.safe_reply === false && (
         <p className="notice">
           {a.space.forwarding.outbound_paused
             ? "Отправка ответов временно отключена."
@@ -1204,7 +1251,7 @@ export function Letter({
           </div>
         </div>
       ) : (
-        m.direction !== "outbound" && (
+        m.direction !== "outbound" && m.state !== "request" && (
           <div className="detail-actions">
             <button className="btn secondary" disabled={busy || blocked} onClick={block}>
               <ShieldOff size={15} />

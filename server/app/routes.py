@@ -13,7 +13,8 @@ from .auth import Input, current_user, stepped_user
 from .billing import current_plan, lock_account
 from .core import ALIAS_DOMAIN, digest, fail, hostname, normalize_email, now, open_seal, outbound_paused, seal, uid
 from .db import get_db
-from .models import AndroidAutofillBinding, Block, Delivery, Identity, Issuance, Message, Tombstone, User
+from .models import AndroidAutofillBinding, Block, Delivery, Identity, Issuance, Message, Reminder, SenderRule, Tombstone, User
+from .attachments import with_files
 from .mail_models import MailReceipt
 from .signup_mail_code import owner_verification_code
 
@@ -40,6 +41,7 @@ class Settings(Input):
     state: Literal["active", "disabled"] | None = None
     forwarding_enabled: bool | None = None
     muted: bool | None = None
+    screen_senders: bool | None = None
 
 
 class Retire(Input):
@@ -83,10 +85,13 @@ def page(db, query, model, limit, cursor):
 
 def identity_view(row, user):
     effective = not outbound_paused() and row.forwarding_enabled and bool(user.forwarding) and row.state == "active"
-    return {"id": row.id, "label": row.label, "site_host": row.site_host, "login_origin": row.login_origin, "note": row.note,
+    return {"id": row.id, "label": row.label, "site_host": row.site_host, "login_origin": row.login_origin, "note": "" if row.state == "tombstoned" else row.note,
             "version": row.version, "created_at": row.created_at, "updated_at": row.updated_at,
             "email_alias": {"address": row.address, "state": row.state, "muted": row.muted,
+                "screen_senders": row.screen_senders,
                 "forwarding_enabled": row.forwarding_enabled, "forwarding_effective": effective},
+            "organizer": {"star": row.starred, "folder": row.folder, "category": row.category,
+                          "version": row.organizer_version},
             "phone_alias": None}
 
 
@@ -125,6 +130,8 @@ def create_identity(body: CreateIdentity, user: User = Depends(current_user), db
     user = lock_account(db, user.id)
     if user.status != "active":
         fail(403, "ACCOUNT_SUSPENDED", "Операции с аккаунтом приостановлены")
+    if body.note and user.private_vault:
+        fail(409, "PRIVATE_VAULT", "Добавьте заметку в разблокированном хранилище")
     signature = digest(body.model_dump_json())
     if key:
         previous = db.get(Issuance, (user.id, digest(key)))
@@ -177,13 +184,25 @@ def get_identity(ident: str, user: User = Depends(current_user), db: Session = D
 @router.patch("/identities/{ident}")
 def patch_identity(ident: str, body: UpdateIdentity, request: Request,
                    user: User = Depends(current_user), db: Session = Depends(get_db)):
+    if "site_host" in body.model_fields_set or "note" in body.model_fields_set:
+        user = lock_account(db, user.id)
+        if user.status != "active":
+            fail(403, "ACCOUNT_SUSPENDED", "Операции с аккаунтом приостановлены")
+    if body.note and user.private_vault:
+        fail(409, "PRIVATE_VAULT", "Добавьте заметку в разблокированном хранилище")
     row = identity(db, user, ident, lock=True)
     check_version(row, body.version, request)
+    if row.state == "tombstoned":
+        fail(404, "NOT_FOUND", "Маска не найдена")
     if body.label is not None:
         row.label = clean_label(body.label)
     if "site_host" in body.model_fields_set:
         site = hostname(body.site_host)
         if site != row.site_host:
+            from .vault import IdentityVault, locked_owner
+            if db.get(IdentityVault, ident) is not None:
+                # A changed host changes the site eligible for the saved credentials.
+                locked_owner(request, stepped_user(request, user), db)
             row.extension_site = None
             row.login_origin = None
             row.site_host = site
@@ -201,7 +220,9 @@ def settings(ident: str, body: Settings, request: Request,
     check_version(row, body.version, request)
     if row.state not in {"active", "disabled"}:
         fail(409, "ALIAS_UNAVAILABLE", "Нельзя изменить состояние этого адреса")
-    for name in ("state", "muted", "forwarding_enabled"):
+    if body.state == "active" and row.folder == "trash":
+        fail(409, "RESTORE_FIRST", "Сначала верните маску из корзины")
+    for name in ("state", "muted", "forwarding_enabled", "screen_senders"):
         if getattr(body, name) is not None:
             setattr(row, name, getattr(body, name))
     row.version += 1
@@ -226,6 +247,10 @@ def retire(ident: str, body: Retire, request: Request, user: User = Depends(step
     db.execute(delete(Message).where(Message.identity_id == row.id, Message.user_id == user.id))
     db.execute(update(MailReceipt).where(MailReceipt.user_id == user.id, MailReceipt.identity_id == row.id).values(size=0))
     db.execute(delete(Block).where(Block.identity_id == row.id))
+    db.execute(delete(SenderRule).where(SenderRule.identity_id == row.id))
+    db.execute(update(Reminder).where(Reminder.identity_id == row.id, Reminder.user_id == user.id)
+               .values(identity_id=None, version=Reminder.version + 1))
+    row.note = ""
     db.execute(delete(IdentityVault).where(IdentityVault.identity_id == row.id))
     db.execute(delete(AndroidAutofillBinding).where(AndroidAutofillBinding.identity_id == row.id))
     clear_phone_lab(db, row.id)
@@ -252,6 +277,7 @@ def block(ident: str, body: Sender, user: User = Depends(current_user), db: Sess
             fail(409, "QUOTA_EXCEEDED", "Достигнут предел списка блокировок")
         key = uid()
         row = Block(id=key, identity_id=ident, sender_digest=signature, sender=seal(sender, f"block:{key}:sender"))
+        db.execute(delete(SenderRule).where(SenderRule.identity_id == ident, SenderRule.sender_digest == signature))
         db.add(row)
         db.commit()
     return {"id": row.id, "sender": sender}
@@ -277,7 +303,7 @@ def get_message(db, user, ident):
 def message_view(row, include_body=True):
     result = {key: getattr(row, key) for key in ("id", "identity_id", "conversation_id", "read", "direction",
                                                 "state", "created_at", "expires_at", "safe_reply")}
-    if outbound_paused():
+    if outbound_paused() or row.state == "request":
         result["safe_reply"] = False
     for field in (("sender", "subject", "body_text") if include_body else ("sender", "subject")):
         result[field] = open_seal(getattr(row, field), f"message:{row.id}:{field}")
@@ -295,7 +321,8 @@ def messages(identity_id: str | None = None, limit: int = Query(30, ge=1, le=100
         identity(db, user, identity_id)
         query = query.where(Message.identity_id == identity_id)
     rows, more = page(db, query, Message, limit, cursor)
-    return {"items": [message_view(row, include_body=not inbox_summary) for row in rows], "next_cursor": more}
+    items = [message_view(row, include_body=not inbox_summary) for row in rows]
+    return {"items": items if inbox_summary else with_files(db, items), "next_cursor": more}
 
 
 @router.get("/messages/{ident}")
@@ -304,7 +331,7 @@ def message(ident: str, user: User = Depends(current_user), db: Session = Depend
     code = None
     if result["direction"] == "in" and result["state"] == "inbox":
         code = owner_verification_code(result["subject"], result["body_text"])
-    return {**result, "verification_code": code}
+    return {**with_files(db, [result])[0], "verification_code": code}
 
 
 @router.post("/messages/{ident}/read")
@@ -331,7 +358,7 @@ def thread(ident: str, limit: int = Query(30, ge=1, le=100), cursor: str | None 
     rows, more = page(db, query, Message, limit, cursor)
     if not rows and not cursor:
         fail(404, "NOT_FOUND", "Переписка не найдена")
-    return {"items": [message_view(row) for row in rows], "next_cursor": more}
+    return {"items": with_files(db, [message_view(row) for row in rows]), "next_cursor": more}
 
 
 @router.post("/conversations/{ident}/replies", status_code=202)

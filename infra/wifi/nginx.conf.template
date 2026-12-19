@@ -35,6 +35,7 @@ http {
         POST:/api/v1/mobile/notifications/unsubscribe 1;
         GET:/api/v1/identities 1;
         POST:/api/v1/identities 1;
+        "~^POST:/api/v1/identities/[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}/organizer$" 1;
         GET:/api/v1/messages 1;
         "~^GET:/api/v1/(identities|messages)/[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$" 1;
         "~^POST:/api/v1/messages/[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}/read$" 1;

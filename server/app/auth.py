@@ -194,6 +194,24 @@ def current_user(request: Request, db: Session = Depends(get_db)) -> User:
     return user
 
 
+def locked_session(request, user, db):
+    """Revalidate a session after waiting for the account lock, before any write."""
+    from .billing import lock_account
+
+    owner = lock_account(db, user.id)
+    if owner.status != "active":
+        fail(403, "ACCOUNT_SUSPENDED", "Операции с аккаунтом приостановлены")
+    stamp = now()
+    device = db.scalar(select(Device).where(
+        Device.id == request.state.session.id, Device.user_id == owner.id,
+        Device.created_at > stamp - SESSION_LIFETIME, Device.last_seen_at > stamp - SESSION_IDLE_TTL,
+    ).with_for_update().execution_options(populate_existing=True))
+    if not device:
+        fail(401, "AUTH_REQUIRED", "Войдите в аккаунт")
+    request.state.session = device
+    return owner, device
+
+
 def stepped_user(request: Request, user: User = Depends(current_user)) -> User:
     if request.state.session.step_up_at + 600 <= now():
         fail(403, "STEP_UP_REQUIRED", "Подтвердите пароль для этого действия")
@@ -430,7 +448,7 @@ def step_up(body: Step, request: Request, user: User = Depends(current_user), db
 def me(request: Request, user: User = Depends(current_user)):
     from .phone_lab import local_enabled
 
-    return {**profile(user, request), "features": {"phone_lab": local_enabled()}}
+    return {**profile(user, request), "features": {"phone_lab": local_enabled(), "private_vault": user.private_vault}}
 
 
 @router.get("/me/sessions")

@@ -6,8 +6,7 @@ from pydantic import Field
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from .auth import Input, SESSION_IDLE_TTL, SESSION_LIFETIME, current_user
-from .billing import lock_account
+from .auth import Input, current_user, locked_session
 from .core import fail, now
 from .db import get_db
 from .extension import Site
@@ -16,7 +15,7 @@ from .extension_credentials import (
     login_save_options, registration_plan, registration_preview, save_login, save_registration, selected_credentials,
     site_contacts,
 )
-from .models import AndroidAutofillBinding, Device, Identity, User
+from .models import AndroidAutofillBinding, Identity, User
 from .routes import identity
 
 
@@ -76,17 +75,8 @@ class RegisterSite(Site, MobileRegistration):
 def autofill_owner(request: Request, db: Session = Depends(get_db), user: User = Depends(current_user)):
     # Serialize native binding changes with disclosure and recheck revocable
     # account/session authorization after obtaining the locks.
-    owner = lock_account(db, user.id)
-    if owner.status != "active":
-        fail(403, "ACCOUNT_SUSPENDED", "Операции с аккаунтом приостановлены")
-    stamp = now()
-    device = db.scalar(select(Device).where(
-        Device.id == request.state.session.id, Device.user_id == owner.id,
-        Device.created_at > stamp - SESSION_LIFETIME, Device.last_seen_at > stamp - SESSION_IDLE_TTL,
-    ).with_for_update().execution_options(populate_existing=True))
-    if not device:
-        fail(401, "AUTH_REQUIRED", "Войдите в аккаунт")
-    if max(device.step_up_at, device.autofill_login_at or 0) + 600 <= stamp:
+    owner, device = locked_session(request, user, db)
+    if max(device.step_up_at, device.autofill_login_at or 0) + 600 <= now():
         fail(403, "STEP_UP_REQUIRED", "Подтвердите пароль для этого действия")
     return owner
 
@@ -122,7 +112,7 @@ def fill(body: SiteCard | AppCard, owner: User = Depends(autofill_owner), db: Se
 
 @router.post("/save-options")
 def save_options(body: SiteLogin | AppLogin, owner: User = Depends(autofill_owner), db: Session = Depends(get_db)):
-    return login_save_options(db, owner, matching_contacts(owner, body), body.login, include_address=True)
+    return login_save_options(db, owner, matching_contacts(owner, body), body.login, include_address=True, local=body.local_match)
 
 
 @router.post("/save")

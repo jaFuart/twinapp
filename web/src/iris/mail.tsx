@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Letter, type Actions } from "../detail";
 import { type Message, type Identity, dateLabel } from "../data";
+import { stream, fits } from "./activity";
 import { Modal } from "../ui";
 import { pages, type Page } from "./navigation";
 import { Icon, ServiceLogo, Tool } from "./parts";
@@ -21,6 +22,11 @@ type MailProps = {
 const labels: Record<string, string> = {
   all: "Все",
   unread: "Непрочитанные",
+  codes: "Коды",
+  request: "Запросы",
+  events: "События",
+  sms: "SMS",
+  call: "Звонки",
   outbound: "Исходящие",
   quarantine: "Карантин",
 };
@@ -37,21 +43,21 @@ export function Mailbox({
   compose,
 }: MailProps) {
   const { space } = a;
-  const [tab, filter] = useState("all"),
+  const channel=page==="sms"?"sms":page==="calls"?"call":"";
+  const feed=stream(space,page!=="mail",a.demo);
+  const [tab, filter] = useState(channel || (location.hash==="#app/inbox/request" ? "request" : "all")),
     [contact, choose] = useState(selection.contact || "all"),
     [period, limit] = useState("all"),
     [filters, options] = useState(!!selection.contact);
   const [loading, setLoading] = useState(false);
-  const current = space.messages.find((m) => m.id === selection.id);
+  const current = feed.find((m) => m.id === selection.id);
   const pane = useRef<HTMLElement>(null);
   const q = query.toLowerCase().trim();
   const outgoing = tab === "outbound";
-  const items = space.messages.filter((m) => {
+  const items = feed.filter((m) => {
     const c = space.identities.find((x) => x.id === m.identity_id);
     return (
-      (outgoing ? m.direction === "outbound" : m.direction !== "outbound") &&
-      (tab !== "quarantine" || m.state.includes("quarant")) &&
-      (tab !== "unread" || !m.read || m.id === selection.id) &&
+      fits(m, tab, selection.id) &&
       (contact === "all" || contact === m.identity_id) &&
       (period === "all" || Date.now() / 1000 - m.created_at < Number(period) * 86400) &&
       (!q ||
@@ -72,10 +78,12 @@ export function Mailbox({
     }
   }, [selection.contact]);
   useEffect(() => {
-    if (current?.direction === "outbound") filter("outbound");
-    else if (current) filter((t) => (t === "outbound" ? "all" : t));
-  }, [current?.id]);
-  const filtered = q || tab !== "all" || contact !== "all" || period !== "all";
+    if (current?.state === "request" || current?.state === "quarantine") filter(current.state);
+    else if (current?.channel) filter(t => fits(current,t,current.id)?t:current.channel==="call"?"call":current.channel==="sms"?"sms":"events");
+    else if (current?.direction === "outbound") filter("outbound");
+    else if (current) filter((t) => (fits(current,t,current.id) ? t : "all"));
+  }, [current?.id,current?.state]);
+  const filtered = q || tab !== (channel||"all") || contact !== "all" || period !== "all";
   async function reload() {
     if (loading) return;
     setLoading(true);
@@ -121,9 +129,9 @@ export function Mailbox({
               />
             </div>
           </div>
-          <div className="in-tabs">
+          {!channel && <div className="in-tabs twin-tabs">
             {Object.entries(labels)
-              .filter(([v]) => v !== "quarantine" || !a.demo)
+              .filter(([v]) => !((v==="quarantine" || v==="request") && a.demo) && (!["sms","call","events"].includes(v) || (page==="inbox" && !a.demo)))
               .map(([v, t]) => (
                 <button
                   key={v}
@@ -133,10 +141,10 @@ export function Mailbox({
                     select();
                   }}
                 >
-                  {t}
+                  {t}{v==="request" && space.messages.some(x=>x.state==="request") && " · "+space.messages.filter(x=>x.state==="request").length}
                 </button>
               ))}
-          </div>
+          </div>}
           {filters && (
             <div className="mail-criteria">
               <select
@@ -176,6 +184,10 @@ export function Mailbox({
               Приём почты приостановлен.
             </div>
           )}
+          {["call","sms"].includes(tab) && <div className="mail-status" role="status">
+            <Icon name="Phone" size={16}/>
+            {space.phoneLab?"Учебная линия. Откройте телефон в карточке.":"Оператор пока не подключён. Реальные SMS и звонки появятся после подключения номера."}
+          </div>}
           {items.length ? (
             items.map((m) => {
               const c = space.identities.find((c) => c.id === m.identity_id);
@@ -192,19 +204,19 @@ export function Mailbox({
                   <ServiceLogo contact={c} />
                   <div className="grow">
                     <div className="between">
-                      <b className="ell">{outgoing ? "Ваш ответ" : c?.label || m.sender}</b>
+                      <b className="ell">{m.lab?"Учебная линия · "+c?.label:outgoing ? "Ваш ответ" : c?.label || m.sender}</b>
                       <time>{dateLabel(m.created_at)}</time>
                     </div>
                     <strong className="ell">
                       <Icon
-                        name={m.state.includes("quarant") ? "MailWarning" : "Mail"}
+                        name={m.channel==="call"?"Phone":m.channel==="sms"?"MessageSquare":m.channel==="event"?"MailPlus":m.channel==="reminder"?"CreditCard":["quarantine","request"].includes(m.state)?"MailWarning":"Mail"}
                         size={13}
                       />{" "}
-                      {m.subject || "Без темы"}
+                      {m.subject || "Без темы"}{m.attachments?.length ? " · "+m.attachments.length+" влож." : ""}
                     </strong>
                     <small className="ell">
-                      {m.state.includes("quarant")
-                        ? "Карантин · " + m.sender
+                      {["quarantine","request"].includes(m.state)
+                        ? (m.state==="request"?"Запрос · ":"Карантин · ") + m.sender
                         : m.body_text || m.sender}
                     </small>
                   </div>
@@ -224,7 +236,7 @@ export function Mailbox({
                   onClick={() => {
                     choose("all");
                     limit("all");
-                    filter("all");
+                    filter(channel||"all");
                     select();
                     reset();
                   }}
@@ -238,7 +250,7 @@ export function Mailbox({
               )}
             </div>
           )}
-          {space.nextCursor && (
+          {space.nextCursor && !["events","call","sms"].includes(tab) && (
             <button className="app-btn load-more" disabled={moreBusy} onClick={more}>
               {moreBusy ? "Загружаем…" : "Загрузить ещё письма"}
             </button>
@@ -267,13 +279,18 @@ export function Mailbox({
                   ))}
               </div>
             </div>
-            <Letter
+            {current.channel ? <div className="read-body letter">
+              <h2>{current.subject}</h2><p>{current.lab?"Учебная линия · ":""}{current.sender} · {dateLabel(current.created_at)}</p>
+              <div className="letter-body">{current.body_text}</div>
+              {current.channel==="reminder" ? <a className="app-btn" href="#app/pay">Открыть календарь</a> :
+                space.identities.filter(c=>c.id===current.identity_id).map(c=><button key={c.id} className="app-btn" onClick={()=>openCard(c)}>Открыть маску</button>)}
+            </div> : <Letter
               {...a}
               key={current.id + String(!!selection.reply)}
               message={current}
               openCard={openCard}
               startReply={selection.reply && canReply(current, space)}
-            />
+            />}
           </>
         ) : (
           <div className="empty">
@@ -292,7 +309,7 @@ function canReply(m: Message, space: Actions["space"]) {
   return (
     m.direction === "inbound" &&
     !space.forwarding.outbound_paused &&
-    !m.state.includes("quarant") &&
+    !["request","quarantine"].includes(m.state) &&
     m.safe_reply !== false &&
     space.identities.some((c) => c.id === m.identity_id && c.email_alias.state === "active")
   );

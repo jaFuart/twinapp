@@ -46,7 +46,7 @@ def exercise(ctx):
             apiCalls.push({path, keys:Object.keys(body)});
             if (path.endsWith('/credentials/unlock') && body.password==='test-account-password')
                 return Response.json({grant:'sample-grant', expires_at:Math.floor(Date.now()/1000)+300,key_id});
-            if (path.endsWith('/credentials/save-options')) return Response.json({items:[],can_create:true,key_id});
+            if (path.endsWith('/credentials/save-options')) return Response.json({items:[],can_create:true,key_id,snapshot:'test-snapshot'});
             throw Error('Unexpected API request in save lifecycle test');
         };
     }""", {"key_id": fingerprint, "key": key, "password": PASSWORD, "master": MASTER})

@@ -3,7 +3,7 @@
   "minimum_chrome_version": "115",
   "name": "Твин — адреса и вход",
   "description": "Создаёт адрес и пароль, подставляет код подтверждения из письма при регистрации и заполняет формы входа.",
-  "version": "0.10.0",
+  "version": "0.11.0",
   "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAtZ4YhoR489x298SbIIf1GGkv6p5hrULcaeGmbzHx4Z7e6g2436FFgCFV+SR4Z++QKgwf1XORpOGtmwQ3+yXrOy1N/rF21nDe6cSB7Dmp8tAS9f/Tr+zJODdkmwQ1xP1c9vol1ncuvNmGvTJD6ezYXJPJAoTSVay6gwjemY+gx5rULAHNE4vSR/jFGGSwed2Dse64PAPNFWhMAY56j7JyH96asGkWrGGI1mnbiU6VCTaBnUEataMAk2Ase8LGkH3omWKyiKqL9RCtaa0Wzw6+UcoBvnyiMWL1btbp6DdUluFLit0HVdkjuJNdIXw4Agz1dqtJ/nE/B1l7P+nvBaMBwQIDAQAB",
   "permissions": ["storage", "activeTab", "alarms"],
   "host_permissions": ["http://localhost/*"],

@@ -18,7 +18,7 @@ from .mail_returns import return_hash
 from .mail_service import DAY, blocked, internal_contact, materialize, mvalue, outbound_paused, personal, set_delivery_state
 from .mail_submission import smtp_submit
 from .mail_templates import NOTICES, add_notice, apply_service_body
-from .models import Delivery, Identity, Message, User
+from .models import Delivery, Identity, Message, SenderRule, User
 
 logger = logging.getLogger("ukrytie.worker")
 NOTIFY_DOMAIN = f"notify.{ALIAS_DOMAIN}"
@@ -78,8 +78,11 @@ def build_payload(db, delivery):
                    (personal(user, "email"), personal(user, "forwarding"))):
                 subject = "Ответ на письмо"
         elif delivery.kind == "forward":
+            sender = mvalue(item, "sender")
+            silent = db.scalar(select(SenderRule.silent).where(
+                SenderRule.identity_id == identity.id, SenderRule.sender_digest == digest(sender.casefold())))
             if (item.state != "inbox" or not identity.forwarding_enabled or personal(user, "forwarding") != recipient
-                    or blocked(db, identity.id, mvalue(item, "sender"))):
+                    or silent or blocked(db, identity.id, sender)):
                 return None
             message["From"] = Address("Почта через Твин", "forward", NOTIFY_DOMAIN)
             message["Reply-To"] = f"reply-help@{NOTIFY_DOMAIN}"

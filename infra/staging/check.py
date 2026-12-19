@@ -57,11 +57,13 @@ def main():
     alias = contact["email_alias"]["address"]
     sender = f"shop-{secrets.token_hex(4)}@bookshop.test"
 
-    def deliver(subject, body, recipient=alias, host="mx-stage", port=25):
+    def deliver(subject, body, recipient=alias, host="mx-stage", port=25, receipt=None):
         mail = EmailMessage()
         mail["To"], mail["From"], mail["Subject"] = recipient, sender, subject
         mail["Message-ID"], mail["Date"] = make_msgid(domain="bookshop.test"), formatdate(usegmt=True)
         mail.set_content(body)
+        if receipt is not None:
+            mail.add_attachment(receipt, maintype="text", subtype="plain", filename="Чек 01.02.2026.txt")
         deadline = time.monotonic() + 60
         while True:
             try:
@@ -92,6 +94,20 @@ def main():
     outgoing = poll(lambda: collector(sender, "Re: Сведения о заказе"))
     assert outgoing["From"]["Address"] == alias and account not in outgoing["Text"]
     assert api("deliveries/" + reply["delivery_id"])["state"] == "accepted_by_provider"
+    # A real MIME part follows the same Postfix, Rspamd and ClamAV path as production.
+    receipt = "Оплата заказа, 199 рублей".encode()
+    deliver("Чек за покупку", "Спасибо за покупку. Ваш чек во вложении.", receipt=receipt)
+    item = poll(lambda: find("Чек за покупку"))
+    assert item["state"] == "inbox" and len(item.get("attachments", [])) == 1, item["state"]
+    file = item["attachments"][0]
+    assert file["name"] == "Чек 01.02.2026.txt" and file["size"] == len(receipt)
+    link = f"http://127.0.0.1:8000/api/v1/messages/{item['id']}/files/{file['id']}"
+    with agent.open(link, timeout=5) as response:
+        assert response.headers.get_content_type() == "application/octet-stream"
+        assert response.headers["Content-Disposition"].startswith("attachment; ")
+        assert response.headers["X-Content-Type-Options"] == "nosniff"
+        assert response.read() == receipt
+    print("OK: scanned attachment, UTF-8 name, download headers, byte comparison")
     # This marker is a plain ASCII test phrase for the repository's offline fixture.
     # The message may be refused by the MTA or quarantined by the second stage.
     marker = "UKRYTIE-STAGE-SCANNER-CHECK"
@@ -102,6 +118,13 @@ def main():
     else:
         quarantined = poll(lambda: find("Проверка локальной сигнатуры"))
         assert quarantined["state"] == "quarantine" and not quarantined["safe_reply"]
+    try:
+        deliver("Проверка вложения", "Тестовое вложение.", receipt=marker.encode())
+    except smtplib.SMTPDataError as rejection:
+        assert rejection.smtp_code // 100 == 5
+    else:
+        held = poll(lambda: find("Проверка вложения"))
+        assert held["state"] == "quarantine" and not held.get("attachments")
     path = f"identities/{contact['id']}/email-settings"
     api(path, {"version": contact["version"], "state": "disabled"}, method="PATCH")
     for address in (alias, "unissued@alias.twin.test", "somebody@outside.test"):

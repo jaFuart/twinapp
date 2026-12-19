@@ -41,7 +41,9 @@ class Handler:
                 if len(addresses) == 1 and not reason:
                     record_return(db, addresses[0], sender, raw)
                 return
-            return accept_envelope(db, addresses, raw, sender, peer, helo, scan_reason=reason)
+            from .mail_scan import clam_verdict
+            return accept_envelope(db, addresses, raw, sender, peer, helo, scan_reason=reason,
+                                   scan_file=clam_verdict if stage in {"staging", "public"} else None)
 
     async def handle_RCPT(self, server, session, envelope, address, rcpt_options):
         if len(envelope.rcpt_tos) >= 20:

@@ -44,6 +44,8 @@ struct CardsScreen: View {
     @State private var creating = false
     @State private var created: Card?
     @State private var quota: Quota?
+    @State private var folder = "active"
+    private var visible: [Card] { cards.items.filter { $0.visible(in: folder) } }
 
     var body: some View {
         NavigationStack(path: $path) {
@@ -57,10 +59,28 @@ struct CardsScreen: View {
                     if let quota { Text("Использовано адресов: \(quota.used) из \(quota.limit)") }
                 }
                 Section {
-                    ForEach(cards.items) { card in
+                    Picker("Папка", selection: $folder) {
+                        Text("Карточки").tag("active")
+                        Text("Избранное").tag("star")
+                        Text("Скрытые").tag("ignored")
+                        Text("Корзина").tag("trash")
+                    }
+                    if cards.loaded, !cards.items.isEmpty, visible.isEmpty {
+                        Text(cards.cursor == nil ? "Папка пока пуста" : "Загрузите ещё карточки для поиска в этой папке")
+                            .foregroundStyle(.secondary)
+                    }
+                    ForEach(visible) { card in
                         NavigationLink(value: card) {
                             VStack(alignment: .leading, spacing: 5) {
-                                Text(card.label).font(.headline)
+                                HStack {
+                                    Text(card.label).font(.headline)
+                                    if card.organizer?.star == true {
+                                        Image(systemName: "star.fill").foregroundStyle(Color.shelterAccent).accessibilityLabel("Избранное")
+                                    }
+                                }
+                                if let category = card.organizer?.category, !category.isEmpty {
+                                    Text(category).font(.caption).foregroundStyle(.secondary)
+                                }
                                 if let address = card.address {
                                     Text(address).font(.subheadline).foregroundStyle(.secondary)
                                 }
@@ -87,7 +107,9 @@ struct CardsScreen: View {
                 }
             }
             .navigationTitle("Карточки")
-            .navigationDestination(for: Card.self) { card in CardScreen(client: client, card: card) }
+            .navigationDestination(for: Card.self) { card in
+                CardScreen(client: client, card: card) { updated in cards.putFirst(updated) }
+            }
             .toolbar {
                 ToolbarItem(placement: .navigationBarTrailing) {
                     Menu {
