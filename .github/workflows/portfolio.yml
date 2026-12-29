@@ -62,7 +62,7 @@ jobs:
 
   android:
     name: Android debug build and unit tests
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 24
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -75,7 +75,9 @@ jobs:
       - name: Verify the Android client without signing a release
         working-directory: android
         run: |
-          sdkmanager "platforms;android-35" "build-tools;35.0.0"
+          if [[ ! -f "$ANDROID_HOME/platforms/android-35/android.jar" || ! -d "$ANDROID_HOME/build-tools/35.0.0" ]]; then
+            "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-35" "build-tools;35.0.0"
+          fi
           ./gradlew --no-daemon :app:testDebugUnitTest :app:assembleDebug
 
   pages:
