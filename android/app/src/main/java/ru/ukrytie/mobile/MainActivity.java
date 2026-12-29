@@ -13,6 +13,7 @@ import android.content.pm.PackageManager;
 import android.provider.Settings;
 import android.os.Build;
 import android.os.Bundle;
+import android.os.CancellationSignal;
 import android.os.Handler;
 import android.os.Looper;
 import android.os.PersistableBundle;
@@ -27,6 +28,7 @@ import android.view.WindowManager;
 import android.view.inputmethod.EditorInfo;
 import android.view.inputmethod.InputMethodManager;
 import android.widget.Button;
+import android.widget.CheckBox;
 import android.widget.EditText;
 import android.widget.LinearLayout;
 import android.widget.TextView;
@@ -46,7 +48,7 @@ import java.util.concurrent.Executors;
 import java.util.function.Consumer;
 
 public final class MainActivity extends Activity {
-    private enum Screen { CONNECTION, LOGIN, MFA, CARDS, CREATE, CARD, LETTER }
+    private enum Screen { CONNECTION, LOGIN, MFA, CARDS, CREATE, CARD, LETTER, FEED, PARKING, RENEWALS }
     private static final int TEXT = InputType.TYPE_CLASS_TEXT;
     private static final int NO_SUGGEST = InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS;
     private static final int MAIL_PERMISSION = 28;
@@ -66,15 +68,24 @@ public final class MainActivity extends Activity {
         long revision;
         boolean pending, mutation, cardsLoaded, inboxLoaded;
         boolean requestingMailPermission, renewMail;
+        Screen requested;
+        RenewalScreen.State renewals;
+        long lastCalendarSync;
+        QuickLogin.Enrollment enrollment;
         int used, group, quota = -1;
         String cardsCursor = "", inboxCursor = "", error = "", email = "", challenge = "";
         String connectionDraft = "";
         String draftName = "", draftSite = "", issuedName = "", issuedSite = "", issueKey = "";
         JSONObject card, letter;
+        OrderScreen.State feed;
         void clearAccount() {
+            enrollment = null;
             cards.clear();
             inbox.clear();
             card = letter = null;
+            feed = null;
+            renewals = null;
+            lastCalendarSync = 0;
             cardsCursor = inboxCursor = challenge = email = "";
             draftName = draftSite = issuedName = issuedSite = issueKey = "";
             quota = -1;
@@ -88,6 +99,10 @@ public final class MainActivity extends Activity {
     private interface TextChange { void accept(String value); }
     private State state;
     private PhoneLayout ui;
+    private OrderScreen feed;
+    private ParkingScreen parking;
+    private RenewalScreen renewals;
+    private CancellationSignal loginPrompt;
     private Button mailButton;
     private Button fillButton;
     private final List<View> actions = new ArrayList<>();
@@ -137,6 +152,29 @@ public final class MainActivity extends Activity {
     }
 
     private void acceptIntent(Intent intent) {
+        if (intent != null && (ParkingAlerts.OPEN.equals(intent.getAction())
+                || RenewalAlerts.OPEN.equals(intent.getAction()))) {
+            setIntent(new Intent(this, MainActivity.class).setAction(Intent.ACTION_MAIN));
+            Screen target = ParkingAlerts.OPEN.equals(intent.getAction()) ? Screen.PARKING : Screen.RENEWALS;
+            if (renewals != null && renewals.editing()) {
+                Toast.makeText(this, "Сначала завершите редактирование подписки.", Toast.LENGTH_SHORT).show();
+                return;
+            }
+            if (target == Screen.RENEWALS) state.renewals = null;
+            if (state.api != null && state.api.hasSession() && !state.pending) {
+                state.requested = null;
+                go(target);
+            } else {
+                state.requested = target;
+                // After process death Android may replay the original Wi-Fi pairing link
+                // before delivering the notification. Use only the already saved connection.
+                if (state.api != null && !state.pending && state.screen == Screen.CONNECTION) {
+                    state.connectionDraft = "";
+                    go(Screen.LOGIN);
+                }
+            }
+            return;
+        }
         if (intent == null || !Intent.ACTION_VIEW.equals(intent.getAction())) return;
         setIntent(new Intent(this, MainActivity.class).setAction(Intent.ACTION_MAIN));
         if (state.pending || (state.screen != Screen.LOGIN && state.screen != Screen.CONNECTION)
@@ -172,11 +210,25 @@ public final class MainActivity extends Activity {
             go(Screen.LOGIN);
         }
         MailAlerts.onVisible(this);
+        ParkingAlerts.onVisible(this);
+        if (parking != null) parking.resumed();
+        if (renewals != null) renewals.resumed();
+        else syncCalendar();
         updateMailButton();
         updateFillButton();
+        if (feed != null) feed.resumed();
+    }
+
+    @Override protected void onPause() {
+        if (parking != null) parking.paused();
+        super.onPause();
     }
 
     @Override protected void onDestroy() {
+        cancelLoginPrompt();
+        if (renewals != null) renewals.dispose();
+        if (parking != null) parking.dispose();
+        if (feed != null) feed.dispose();
         if (state.owner == this) state.owner = null;
         if (!isChangingConfigurations()) {
             state.revision++;
@@ -193,7 +245,24 @@ public final class MainActivity extends Activity {
                 if (state.api != null) go(Screen.LOGIN);
                 else super.onBackPressed();
                 break;
-            case LETTER: go(Screen.CARD); reloadInbox(false); break;
+            case LETTER:
+                state.letter = null;
+                if (state.feed != null) go(Screen.FEED);
+                else { go(Screen.CARD); reloadInbox(false); }
+                break;
+            case FEED:
+                if (feed != null && feed.back()) break;
+                boolean single = !state.feed.scope.isEmpty();
+                state.feed = null;
+                if (single) { go(Screen.CARD); reloadInbox(false); }
+                else { go(Screen.CARDS); loadCards(false); }
+                break;
+            case RENEWALS:
+                if (renewals != null && renewals.back()) break;
+                go(Screen.CARDS);
+                loadCards(false);
+                break;
+            case PARKING:
             case CARD:
             case CREATE: go(Screen.CARDS); loadCards(false); break;
             case MFA: state.challenge = ""; go(Screen.LOGIN); break;
@@ -202,6 +271,8 @@ public final class MainActivity extends Activity {
     }
 
     private void go(Screen screen) {
+        cancelLoginPrompt();
+        if (screen != Screen.RENEWALS) state.renewals = null;
         state.revision++;
         state.screen = screen;
         state.pending = state.mutation = false;
@@ -210,6 +281,9 @@ public final class MainActivity extends Activity {
     }
 
     private void draw() {
+        if (renewals != null) { renewals.dispose(); renewals = null; }
+        if (feed != null) { feed.dispose(); feed = null; }
+        if (parking != null) { parking.dispose(); parking = null; }
         actions.clear();
         mailButton = null;
         fillButton = null;
@@ -224,6 +298,20 @@ public final class MainActivity extends Activity {
             case CREATE: createScreen(); break;
             case CARD: cardScreen(); break;
             case LETTER: letterScreen(); break;
+            case PARKING:
+                parking = new ParkingScreen(ui, state.api, state.queue, this::failed);
+                break;
+            case RENEWALS:
+                if (state.renewals == null) {
+                    state.renewals = new RenewalScreen.State();
+                    for (JSONObject card : state.cards.values()) state.renewals.rememberMask(card);
+                }
+                renewals = new RenewalScreen(ui, state.renewals, state.api, state.queue, this::failed);
+                return;
+            case FEED:
+                feed = new OrderScreen(ui, state.feed, state.api, state.queue, state.cards,
+                        mail -> { if (!state.pending) openLetter(mail.card, mail.id); }, this::failed);
+                break;
         }
         ui.error(state.error);
         busy();
@@ -276,7 +364,11 @@ public final class MainActivity extends Activity {
     }
 
     private void failed(ApiClient.ApiException error) {
-        if (state.screen == Screen.MFA && "INVALID_TOKEN".equals(error.code)) {
+        if (state.screen == Screen.LOGIN && "DEVICE_LOGIN_EXPIRED".equals(error.code)) {
+            QuickLogin.clear(this);
+            draw();
+            alert("Срок быстрого входа истёк или телефон отключён. Войдите по паролю.");
+        } else if (state.screen == Screen.MFA && "INVALID_TOKEN".equals(error.code)) {
             state.challenge = "";
             go(Screen.LOGIN);
             alert("Время подтверждения истекло. Войдите ещё раз.");
@@ -329,9 +421,6 @@ public final class MainActivity extends Activity {
 
     private void connectionScreen() {
         ui.heading("Подключение");
-        ui.add(ui.body, ui.text("Используйте Твин через интернет или выберите свой локальный сервер.",
-                16, PhoneLayout.MUTED, false), 6);
-        action(ui.body, "Подключиться к twinapp.ru", true, 16, () -> connect(ServerConnection.publicServer()));
         ui.add(ui.body, ui.text("Локальный сервер", 18, PhoneLayout.INK, true), 28);
         ui.add(ui.body, ui.text("В одной сети Wi-Fi с компьютером вставьте строку подключения или откройте QR-код камерой телефона.",
                 15, PhoneLayout.MUTED, false), 6);
@@ -372,7 +461,12 @@ public final class MainActivity extends Activity {
         perform(true, ignored -> candidate.checkConnection(), (a, ignored) -> {
             if (a.state.api == null || !a.state.api.server.savedValue().equals(target.savedValue())) {
                 a.disableMail();
+                ParkingAlerts.disable(a);
+                RenewalAlerts.clear(a);
+                QuickLogin.clear(a);
+                a.state.requested = null;
                 BiometricVault.clear(a);
+                OrderStore.signedOut(a);
             }
             FillAccount.clear();
             a.state.clearAccount();
@@ -397,10 +491,17 @@ public final class MainActivity extends Activity {
                 String token = state.challenge;
                 hideKeyboard(factor);
                 factor.setText("");
-                perform(true, api -> api.mfa(token, code), (a, ignored) -> a.signedIn());
+                perform(true, api -> api.mfa(token, code), MainActivity::passwordAccepted);
             });
             enterSubmits(factor, submit);
             return;
+        }
+        boolean canRemember = QuickLogin.available(this, state.api);
+        String handle = QuickLogin.credential(this, state.api);
+        boolean quick = canRemember && !handle.isEmpty();
+        if (quick) {
+            action(form, "Быстрый вход", true, 0, () -> quickLogin(handle));
+            ui.add(form, ui.text("Подтвердите вход биометрией или кодом телефона.", 14, PhoneLayout.MUTED, false), 8);
         }
         EditText email = ui.input(form, "Электронная почта", "name@example.com", TEXT | InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS);
         email.setAutofillHints(View.AUTOFILL_HINT_EMAIL_ADDRESS);
@@ -408,7 +509,18 @@ public final class MainActivity extends Activity {
         EditText password = ui.input(form, "Пароль", "", TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD);
         password.setAutofillHints(View.AUTOFILL_HINT_PASSWORD);
         field(password, "", 1024, null);
-        Button submit = action(form, "Войти", true, 18, () -> {
+        CheckBox remember = new CheckBox(this);
+        if (canRemember) {
+            remember.setText(R.string.remember_device);
+            remember.setTextColor(PhoneLayout.INK);
+            remember.setTextSize(15);
+            remember.setButtonTintList(android.content.res.ColorStateList.valueOf(PhoneLayout.PURPLE));
+            remember.setChecked(quick);
+            ui.add(form, remember, 10);
+            if (!quick) ui.add(form, ui.text("Подтверждайте вход биометрией или кодом телефона. Только для личного устройства.",
+                    14, PhoneLayout.MUTED, false), 2);
+        }
+        Button submit = action(form, "Войти", !quick, 18, () -> {
             String account = email.getText().toString().trim();
             String proof = password.getText().toString();
             if (account.isEmpty()) { email.setError("Введите почту"); return; }
@@ -416,14 +528,24 @@ public final class MainActivity extends Activity {
             hideKeyboard(password);
             password.setText("");
             state.api = new ApiClient(state.api.server);
-            perform(true, api -> api.login(account, proof), (a, result) -> {
+            QuickLogin.Enrollment enrollment = canRemember && remember.isChecked()
+                    ? new QuickLogin.Enrollment(this, state.api) : null;
+            state.enrollment = enrollment;
+            perform(true, api -> enrollment == null ? api.login(account, proof)
+                    : api.remember(account, proof, enrollment.create()), (a, result) -> {
                 if (result.optBoolean("mfa_required")) {
                     a.state.challenge = str(result, "token");
                     a.go(Screen.MFA);
-                } else a.signedIn();
+                } else a.passwordAccepted(result);
             });
         });
         enterSubmits(password, submit);
+        if (!handle.isEmpty()) {
+            action(ui.body, "Отключить быстрый вход", false, 12, () -> {
+                QuickLogin.clear(this);
+                draw();
+            });
+        }
         action(ui.body, "Изменить подключение", false, 14, () -> {
             state.connectionDraft = state.api.server.savedValue().contains("#") ? state.api.server.savedValue() : "";
             go(Screen.CONNECTION);
@@ -434,23 +556,114 @@ public final class MainActivity extends Activity {
                 draw();
             });
         }
+        if (ParkingAlerts.enabled(this)) {
+            action(ui.body, "Выключить сигналы парковки", false, 8, () -> {
+                ParkingAlerts.disable(this);
+                draw();
+            });
+        }
+        if (RenewalAlerts.enabled(this)) {
+            action(ui.body, "Выключить напоминания о подписках", false, 8, () -> {
+                RenewalAlerts.disable(this);
+                draw();
+            });
+        }
+    }
+
+    private void cancelLoginPrompt() {
+        if (loginPrompt != null) loginPrompt.cancel();
+        loginPrompt = null;
+    }
+
+    private void quickLogin(String handle) {
+        cancelLoginPrompt();
+        state.enrollment = null;
+        state.api = new ApiClient(state.api.server);
+        perform(true, api -> api.deviceChallenge(handle), (a, challenge) -> {
+            String nonce = str(challenge, "challenge");
+            ApiClient client = a.state.api;
+            CancellationSignal prompt = new CancellationSignal();
+            a.loginPrompt = prompt;
+            QuickLogin.confirm(a, client, handle, nonce, prompt, proof -> {
+                if (a.loginPrompt != prompt || a.state.api != client || a.state.screen != Screen.LOGIN) return;
+                a.loginPrompt = null;
+                a.perform(true, api -> api.resumeDevice(handle, nonce, proof), (host, ignored) -> host.signedIn());
+            }, message -> {
+                if (a.loginPrompt != prompt) return;
+                a.loginPrompt = null;
+                a.draw();
+                a.alert(message);
+            });
+        });
+    }
+
+    private void passwordAccepted(JSONObject result) {
+        QuickLogin.Enrollment enrollment = state.enrollment;
+        state.enrollment = null;
+        if (enrollment == null) {
+            if (!QuickLogin.credential(this, state.api).isEmpty()) QuickLogin.clear(this);
+        } else if (!enrollment.save(this, state.api, result.optString("android_credential"))) {
+            android.widget.Toast.makeText(this, "Вход выполнен. Быстрый вход подключить не удалось.",
+                    android.widget.Toast.LENGTH_LONG).show();
+        }
+        signedIn();
     }
 
     private void signedIn() {
         FillAccount.signedIn(this, state.api);
+        if (ServerConnection.USB_ORIGIN.equals(state.api.server.origin)) {
+            ApiClient client = state.api;
+            Context app = getApplicationContext();
+            OrderStore.bind(app, client);
+            RenewalAlerts.bind(app, client);
+            String accountId = client.ownerId();
+            client.onSessionExpiry(() -> {
+                OrderStore.signedOut(app);
+                RenewalAlerts.expired(app, client, accountId);
+            });
+        }
         state.renewMail = MailAlerts.enabled(this) && MailAlerts.available(this)
                 && mailOwner().equals(settings().getString("mailOwner", ""));
         if (!state.renewMail) disableMail();
         state.challenge = "";
         go(Screen.CARDS);
         loadCards(false);
+        syncCalendar();
+    }
+
+    private void syncCalendar() {
+        ApiClient client = state.api;
+        if (client == null || !client.hasSession() || !RenewalAlerts.enabled(this)
+                || state.requested == Screen.RENEWALS) return;
+        long now = android.os.SystemClock.elapsedRealtime();
+        if (state.lastCalendarSync != 0 && now - state.lastCalendarSync < 30_000) return;
+        state.lastCalendarSync = now;
+        State current = state;
+        Context app = getApplicationContext();
+        current.queue.execute(() -> {
+            try {
+                List<Renewal> rows = client.renewals();
+                RenewalAlerts.update(app, client, rows, false, null);
+            } catch (ApiClient.ApiException error) {
+                // Preserve offline alarms when a refresh cannot reach the server.
+                current.main.post(() -> {
+                    if (current.owner != null && current.api == client && !client.hasSession())
+                        current.owner.failed(error);
+                });
+            }
+        });
     }
 
     private void logout() {
         if (state.pending) return;
+        QuickLogin.clear(this);
+        OrderStore.signedOut(this);
         FillAccount.clear();
         BiometricVault.clear(this);
         disableMail();
+        ParkingAlerts.disable(this);
+        RenewalAlerts.clear(this);
+        state.requested = null;
         perform(true, api -> { api.logout(); return null; }, (a, ignored) -> {
             a.state.clearAccount();
             a.go(Screen.LOGIN);
@@ -547,7 +760,12 @@ public final class MainActivity extends Activity {
             state.draftName = state.draftSite = state.issueKey = "";
             go(Screen.CREATE);
         });
-        action(ui.body, "Обновить карточки", false, 8, () -> loadCards(false));
+        feedActions("", "Обновить карточки", () -> loadCards(false));
+        Button lot = ui.button("Парковка", false, () -> go(Screen.PARKING));
+        Button calendar = ui.button("Подписки", false, () -> go(Screen.RENEWALS));
+        actions.add(lot);
+        actions.add(calendar);
+        ui.pairedButtons(lot, calendar, 8, 1f);
         if (!ServerConnection.USB_ORIGIN.equals(state.api.server.origin)) {
             mailButton = action(ui.body, "Включить уведомления", false, 8, this::toggleMail);
             updateMailButton();
@@ -684,11 +902,25 @@ public final class MainActivity extends Activity {
 
     @Override public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] results) {
         super.onRequestPermissionsResult(requestCode, permissions, results);
+        if (requestCode == RenewalScreen.PERMISSION) {
+            if (renewals != null && state.api.hasSession()) renewals.permission();
+            return;
+        }
+        if (requestCode == ParkingScreen.ALERTS) {
+            if (parking != null && state.api.hasSession()) parking.permission();
+            return;
+        }
         if (requestCode != MAIL_PERMISSION || !state.requestingMailPermission) return;
         state.requestingMailPermission = false;
         if (state.screen != Screen.CARDS || state.pending || !state.api.hasSession()) return;
         if (results.length == 1 && results[0] == PackageManager.PERMISSION_GRANTED) startMail(false);
         else alert("Для уведомлений о письмах разрешите их показ в настройках Android.");
+    }
+
+    @Override protected void onActivityResult(int requestCode, int resultCode, Intent data) {
+        super.onActivityResult(requestCode, resultCode, data);
+        if (requestCode == ParkingScreen.EXPORT && parking != null)
+            parking.saveResult(resultCode == RESULT_OK && data != null ? data.getData() : null);
     }
 
     private void showNotificationSettings() {
@@ -717,6 +949,7 @@ public final class MainActivity extends Activity {
                         reply.optBoolean("resumed"), previousToken);
                 a.settings().edit().putString("mailOwner", a.mailOwner()).apply();
                 a.updateMailButton();
+                a.openRequestedScreen();
             } catch (Exception error) {
                 a.alert("Не удалось включить уведомления. Проверьте разрешение на их показ и попробуйте ещё раз.");
             }
@@ -724,6 +957,14 @@ public final class MainActivity extends Activity {
             MailAlerts.endContinuation(previousToken);
             MailAlerts.revoke(server, reply.optString("token"));
         });
+    }
+
+    private void openRequestedScreen() {
+        if (state.requested != null && state.screen == Screen.CARDS && !state.pending) {
+            Screen screen = state.requested;
+            state.requested = null;
+            go(screen);
+        }
     }
 
     private void loadCards(boolean append) {
@@ -743,7 +984,7 @@ public final class MainActivity extends Activity {
             if (s.renewMail) {
                 s.renewMail = false;
                 a.startMail(true);
-            }
+            } else a.openRequestedScreen();
         });
     }
 
@@ -792,6 +1033,18 @@ public final class MainActivity extends Activity {
         reloadInbox(false);
     }
 
+    private void feedActions(String card, String refresh, Runnable reload) {
+        Button open = ui.button(card.isEmpty() ? "Лента" : "Лента карточки", false, () -> {
+            if (state.pending) return;
+            state.feed = new OrderScreen.State(card);
+            go(Screen.FEED);
+        });
+        Button update = ui.button(refresh, false, () -> { if (!state.pending) reload.run(); });
+        actions.add(open);
+        actions.add(update);
+        ui.pairedButtons(open, update, 8, card.isEmpty() ? 0.68f : 0.95f);
+    }
+
     private void cardScreen() {
         JSONObject card = state.card;
         ui.heading(title(card, "label", "Карточка"));
@@ -820,7 +1073,9 @@ public final class MainActivity extends Activity {
         String note = str(card, "note");
         if (!note.isEmpty()) ui.add(contact, ui.text(note, 15, PhoneLayout.INK, false), 10);
         ui.add(ui.body, ui.text("Входящие", 22, PhoneLayout.INK, true), 22);
-        action(ui.body, "Обновить письма", false, 8, () -> reloadInbox(false));
+        if (meta == null || "active".equals(str(meta, "folder")))
+            feedActions(str(card, "id"), "Обновить письма", () -> reloadInbox(false));
+        else action(ui.body, "Обновить письма", false, 8, () -> reloadInbox(false));
         if (state.inboxLoaded && state.inbox.isEmpty()) {
             LinearLayout empty = ui.panel();
             ui.add(empty, ui.text("Писем пока нет", 17, PhoneLayout.INK, true), 0);
@@ -862,8 +1117,10 @@ public final class MainActivity extends Activity {
     }
 
     private void openLetter(JSONObject row) {
-        String cardId = str(state.card, "id");
-        String mailId = str(row, "id");
+        openLetter(str(state.card, "id"), str(row, "id"));
+    }
+
+    private void openLetter(String cardId, String mailId) {
         perform(false, api -> api.message(cardId, mailId), (a, letter) -> {
             a.state.letter = letter;
             a.go(Screen.LETTER);

@@ -1,0 +1,10 @@
+<resources>
+    <string name="order">Заказ № %1$s</string>
+    <string name="sent">Заказ № %1$s · Отправлено %2$d</string>
+    <style name="ShopTheme" parent="@android:style/Theme.Material.Light.NoActionBar">
+        <item name="android:colorAccent">#6549C5</item>
+        <item name="android:windowBackground">#F7F7FA</item>
+        <item name="android:statusBarColor">#F7F7FA</item>
+        <item name="android:windowLightStatusBar">true</item>
+    </style>
+</resources>

@@ -130,10 +130,33 @@ final class PhoneLayout {
         container.addView(view, params);
     }
     void heading(String title) {
+        heading(title, null);
+    }
+    void heading(String title, View action) {
         TextView h = text(title, 30, INK, true);
         if (android.os.Build.VERSION.SDK_INT >= 28) h.setAccessibilityHeading(true);
-        add(body, h, 0);
+        if (action == null) add(body, h, 0);
+        else {
+            LinearLayout header = row();
+            header.addView(h, new LinearLayout.LayoutParams(0, WRAP, 1));
+            header.addView(action, dp(48), dp(48));
+            add(body, header, 0);
+        }
         add(body, notice, 10);
+    }
+    void pairedButtons(Button first, Button second, int gap, float ratio) {
+        android.content.res.Configuration config = activity.getResources().getConfiguration();
+        if (config.screenWidthDp < 350 || config.fontScale > 1.2f) {
+            add(body, first, gap);
+            add(body, second, 8);
+            return;
+        }
+        LinearLayout row = row();
+        row.addView(first, new LinearLayout.LayoutParams(0, WIDE, ratio));
+        LinearLayout.LayoutParams right = new LinearLayout.LayoutParams(0, WIDE, 1);
+        right.setMarginStart(dp(8));
+        row.addView(second, right);
+        add(body, row, gap);
     }
     LinearLayout panel() {
         LinearLayout card = column();
@@ -183,6 +206,9 @@ final class PhoneLayout {
         return field;
     }
     void item(String title, String detail, String meta, boolean highlighted, Runnable open) {
+        item(body, title, detail, meta, highlighted, open);
+    }
+    void item(LinearLayout container, String title, String detail, String meta, boolean highlighted, Runnable open) {
         LinearLayout cell = column();
         cell.setPadding(dp(16), dp(14), dp(16), dp(14));
         cell.setBackground(pressed(shape(WHITE, 14, LINE)));
@@ -201,7 +227,7 @@ final class PhoneLayout {
         cell.setContentDescription(title + (detail.isEmpty() ? "" : ". " + detail) + (meta.isEmpty() ? "" : ". " + meta));
         cell.setFocusable(true);
         cell.setOnClickListener(v -> open.run());
-        add(body, cell, 9);
+        add(container, cell, 9);
     }
     void error(String message) {
         notice.setText(message);

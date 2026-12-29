@@ -15,7 +15,7 @@ struct AccessScreen: View {
                     BrandMark()
                     Text(title).font(.title.bold()).accessibilityAddTraits(.isHeader)
                     if account.stage == .pairing {
-                        Text("Используйте Твин через интернет или выберите свой локальный сервер.")
+                        Text("Подключите Твин к своему тестовому серверу по Wi-Fi.")
                             .foregroundStyle(.secondary)
                     } else if let server = account.pairing {
                         Label(server.origin, systemImage: "lock.fill")
@@ -28,9 +28,6 @@ struct AccessScreen: View {
 
             switch account.stage {
             case .pairing:
-                submit("Подключиться к twinapp.ru", id: "pair.public", enabled: true) {
-                    account.connect(to: .publicServer)
-                }
                 Section {
                     TextField("https://…#…", text: $account.input, axis: .vertical)
                         .lineLimit(2...5)

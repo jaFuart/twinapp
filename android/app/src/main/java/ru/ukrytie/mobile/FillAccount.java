@@ -39,12 +39,22 @@ final class FillAccount {
         }
         if (active != null && active != api) active.lockVault();
         Context app = context.getApplicationContext();
+        OrderStore.bind(app, api);
+        RenewalAlerts.bind(app, api);
+        String accountId = api.ownerId();
         BiometricVault.bind(app, api);
+        QuickLogin.bind(app, api);
         api.onSessionExpiry(() -> {
-            if (active == api && !api.hasSession()) BiometricVault.clear(app);
+            if (active == api && !api.hasSession()) {
+                OrderStore.signedOut(app);
+                RenewalAlerts.expired(app, api, accountId);
+                BiometricVault.clear(app);
+                // Parking has its own revocable capability and survives normal login expiry.
+            }
         });
         ownerKey = identity;
         active = api;
+        ParkingAlerts.signedIn(app, api);
     }
 
     static synchronized void clear() {

@@ -11,11 +11,24 @@ import java.nio.charset.StandardCharsets;
 final class AlertTransport {
     static final class Status extends IOException {
         final int value;
-        Status(int value) { super("HTTP " + value); this.value = value; }
+        final boolean renewPush;
+        Status(int value, boolean renewPush) {
+            super("HTTP " + value);
+            this.value = value;
+            this.renewPush = renewPush;
+        }
     }
 
     static JSONObject request(ServerConnection server, String token, String path, boolean post) throws Exception {
-        HttpURLConnection c = server.open("/mobile/notifications/" + path);
+        return send(server, token, "/mobile/notifications/" + path, post ? new JSONObject() : null);
+    }
+
+    static JSONObject parking(AlertSession grant, String path, JSONObject body) throws Exception {
+        return send(grant.server, grant.token, "/parking/notifications/" + path, body);
+    }
+
+    private static JSONObject send(ServerConnection server, String token, String path, JSONObject json) throws Exception {
+        HttpURLConnection c = server.open(path);
         try {
             c.setInstanceFollowRedirects(false);
             c.setUseCaches(false);
@@ -25,16 +38,18 @@ final class AlertTransport {
             c.setRequestProperty("Authorization", "Bearer " + token);
             c.setRequestProperty("Cache-Control", "no-store");
             c.setRequestProperty("User-Agent", "Twin-Android/1");
-            if (post) {
+            if (json != null) {
+                byte[] bytes = json.toString().getBytes(StandardCharsets.UTF_8);
                 c.setRequestMethod("POST");
                 c.setRequestProperty("Content-Type", "application/json");
                 c.setRequestProperty("Origin", server.origin);
                 c.setDoOutput(true);
-                c.setFixedLengthStreamingMode(2);
-                try (OutputStream out = c.getOutputStream()) { out.write(new byte[]{'{', '}'}); }
+                c.setFixedLengthStreamingMode(bytes.length);
+                try (OutputStream out = c.getOutputStream()) { out.write(bytes); }
             }
             int status = c.getResponseCode();
-            if (status != 200) throw new Status(status);
+            if (status != 200) throw new Status(status, status == 409 && path.equals("/parking/notifications/push")
+                    && renewRequired(c));
             try (InputStream input = c.getInputStream(); ByteArrayOutputStream body = new ByteArrayOutputStream()) {
                 byte[] block = new byte[4096];
                 int n;
@@ -45,5 +60,15 @@ final class AlertTransport {
                 return new JSONObject(body.toString("UTF-8"));
             }
         } finally { c.disconnect(); }
+    }
+
+    private static boolean renewRequired(HttpURLConnection c) {
+        try (InputStream input = c.getErrorStream()) {
+            byte[] data = new byte[4096];
+            int n, count = 0;
+            while (count < data.length && (n = input.read(data, count, data.length - count)) != -1) count += n;
+            return count < data.length && "PARKING_PUSH_RENEW".equals(
+                    new JSONObject(new String(data, 0, count, StandardCharsets.UTF_8)).getJSONObject("error").optString("code"));
+        } catch (Exception unreadable) { return false; }
     }
 }

@@ -98,6 +98,26 @@ final class ApiClient {
         return authenticate("/auth/login", object("email", email, "password", password));
     }
 
+    JSONObject remember(String email, String password, String publicKey) throws ApiException {
+        JSONObject body = object("email", email, "password", password);
+        try { body.put("android_key", publicKey); }
+        catch (JSONException error) { throw invalidReply(); }
+        return authenticate("/auth/login", body);
+    }
+
+    JSONObject deviceChallenge(String credential) throws ApiException {
+        JSONObject data = request("/auth/android/challenge", object("credential", credential), null, null).data;
+        if (!data.optString("challenge").matches("[A-Za-z0-9_-]{43}")) throw invalidReply();
+        return data;
+    }
+
+    JSONObject resumeDevice(String credential, String challenge, String signature) throws ApiException {
+        JSONObject body = object("credential", credential, "challenge", challenge);
+        try { body.put("signature", signature); }
+        catch (JSONException error) { throw invalidReply(); }
+        return authenticate("/auth/android/resume", body);
+    }
+
     JSONObject mfa(String token, String code) throws ApiException {
         return authenticate("/auth/login/mfa", object("token", token, "code", code));
     }
@@ -114,8 +134,10 @@ final class ApiClient {
         String csrf = reply.data.optString("csrf_token", "");
         String owner = reply.data.optString("id", "");
         if (!cookie.find() || !csrf.matches("[0-9a-f]{64}") || !UUID.matcher(owner).matches()) throw invalidReply();
+        String credential = reply.data.optString("android_credential", "");
+        if (!credential.isEmpty() && !credential.matches("[A-Za-z0-9_-]{43}")) throw invalidReply();
         session = new Session(cookie.group(1), csrf, owner);
-        return object("mfa_required", false);
+        return object("mfa_required", false, "android_credential", credential);
     }
 
     JSONObject cards(String cursor) throws ApiException {
@@ -352,6 +374,58 @@ final class ApiClient {
         return request("/mobile/autofill/" + operation, body, requireSession(), null).data;
     }
 
+    java.util.List<Renewal> renewals() throws ApiException {
+        return RenewalJson.list(request("/me/reminders", null, requireSession(), null).data);
+    }
+
+    Renewal saveRenewal(Renewal value, String key) throws ApiException {
+        boolean create = value.id.isEmpty();
+        if (create && (key == null || !UUID.matcher(key).matches())) throw invalidReply();
+        String path = "/me/reminders" + (create ? "" : "/" + checkedId(value.id));
+        JSONObject data = request(path, RenewalJson.body(value), requireSession(), create ? key : null,
+                create ? "POST" : "PATCH").data;
+        Renewal saved = RenewalJson.row(data);
+        if ((!create && !value.id.equals(saved.id)) || saved.version != value.version + 1) throw invalidReply();
+        return saved;
+    }
+
+    void removeRenewal(Renewal value) throws ApiException {
+        JSONObject data = request("/me/reminders/" + checkedId(value.id), object("version", value.version),
+                requireSession(), null, "DELETE").data;
+        if (!Boolean.TRUE.equals(data.opt("removed"))) throw invalidReply();
+    }
+
+    JSONObject parkingCard(boolean create) throws ApiException {
+        return request("/parking/card", create ? new JSONObject() : null, requireSession(), null).data;
+    }
+
+    JSONObject parkingSwitch(int version, boolean live) throws ApiException {
+        return request("/parking/card/switch", object("version", version, "live", live), requireSession(), null).data;
+    }
+
+    JSONObject parkingRotate(int version) throws ApiException {
+        return request("/parking/card/rotate", object("version", version), requireSession(), null).data;
+    }
+
+    JSONObject parkingSignals() throws ApiException {
+        return request("/parking/signals", null, requireSession(), null).data;
+    }
+
+    JSONObject parkingReply(String id, int answer) throws ApiException {
+        boolean close = answer == -1;
+        if (!close && answer != 0 && answer != 1) throw invalidReply();
+        return request("/parking/signals/" + checkedId(id) + (close ? "/close" : "/reply"),
+                close ? new JSONObject() : object("answer", answer), requireSession(), null).data;
+    }
+
+    String parkingSubscribe(String previous) throws ApiException {
+        JSONObject body = previous == null ? object("persistent", true)
+                : object("previous_token", previous, "persistent", true);
+        String token = request("/parking/notifications/subscribe", body, requireSession(), null).data.optString("token");
+        if (!token.matches("[A-Za-z0-9_-]{43}")) throw invalidReply();
+        return token;
+    }
+
     JSONObject subscribeToMail(JSONObject continuation) throws ApiException {
         JSONObject subscription = request("/mobile/notifications/subscribe", continuation, requireSession(), null).data;
         if (!(subscription.opt("token") instanceof String) || subscription.optString("token").isEmpty()
@@ -375,12 +449,15 @@ final class ApiClient {
     }
 
     JSONObject inbox(String cardId, String cursor) throws ApiException {
-        String path = "/messages?inbox_summary=true&limit=30&identity_id=" + checkedId(cardId) + cursorParam(cursor);
+        String path = "/messages?inbox_summary=true&limit=" + (cardId == null ? "100" : "30&identity_id=" + checkedId(cardId))
+                + cursorParam(cursor);
         JSONObject result = request(path, null, requireSession(), null).data;
         JSONArray items = result.optJSONArray("items");
         if (items == null) throw invalidReply();
         for (int i = 0; i < items.length(); i++) {
-            if (!belongsToInbox(items.optJSONObject(i), cardId)) throw invalidReply();
+            JSONObject item = items.optJSONObject(i);
+            if (item == null || !belongsToInbox(item, cardId == null ? checkedId(item.optString("identity_id")) : cardId))
+                throw invalidReply();
         }
         return result;
     }
@@ -460,6 +537,10 @@ final class ApiClient {
     }
 
     private Reply request(String path, JSONObject body, Session credentials, String key) throws ApiException {
+        return request(path, body, credentials, key, body == null ? "GET" : "POST");
+    }
+
+    private Reply request(String path, JSONObject body, Session credentials, String key, String method) throws ApiException {
         HttpURLConnection connection = null;
         try {
             connection = server.open(path);
@@ -472,7 +553,7 @@ final class ApiClient {
             connection.setRequestProperty("User-Agent", "Twin-Android/1");
             if (credentials != null) connection.setRequestProperty("Cookie", COOKIE + "=" + credentials.cookie);
             if (body != null) {
-                connection.setRequestMethod("POST");
+                connection.setRequestMethod(method);
                 connection.setRequestProperty("Origin", server.origin);
                 connection.setRequestProperty("Content-Type", "application/json; charset=utf-8");
                 if (credentials != null) connection.setRequestProperty("X-CSRF-Token", credentials.csrf);

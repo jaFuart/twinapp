@@ -1,6 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">Твин</string>
+    <string name="order_listener">Твин · Заказы и доставки</string>
+    <string name="order_sources_count">Приложения · %1$d</string>
+    <string name="order_filter">Фильтр · %1$s</string>
+    <string name="order_feed_state">%1$s · %2$s</string>
     <color name="brand">#6748D2</color>
     <style name="AppThemeBase" parent="@android:style/Theme.Material.Light.NoActionBar">
         <item name="android:fontFamily">sans</item>

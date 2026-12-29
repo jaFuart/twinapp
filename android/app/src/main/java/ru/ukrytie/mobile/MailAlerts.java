@@ -166,7 +166,11 @@ final class MailAlerts {
         AlertSession.prefs(ctx).edit().clear().commit();
         ctx.getSystemService(JobScheduler.class).cancel(JOB_ID);
         ctx.stopService(new Intent(ctx, MailListenerService.class));
-        ctx.getSystemService(NotificationManager.class).cancelAll();
+        NotificationManager manager = ctx.getSystemService(NotificationManager.class);
+        for (android.service.notification.StatusBarNotification item : manager.getActiveNotifications()) {
+            if (item.getId() == MESSAGE_ID && item.getTag() != null && item.getTag().startsWith("mail:"))
+                manager.cancel(item.getTag(), MESSAGE_ID);
+        }
     }
 
     static void revoke(ServerConnection server, String token) {

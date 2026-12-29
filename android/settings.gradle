@@ -16,3 +16,5 @@ dependencyResolutionManagement {
 
 rootProject.name = 'Twin'
 include ':app'
+include ':order-fixture'
+project(':order-fixture').projectDir = file('tests/order-fixture')
