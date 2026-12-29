@@ -1,3 +1,4 @@
+import { offline } from "./iris/navigation";
 import { useEffect, useState, useRef, type FormEvent } from "react";
 import {
   Check,
@@ -524,7 +525,7 @@ export function Settings(
               )}
               {a.space.forwarding.outbound_paused ? null : a.demo ? (
                 <button className="btn secondary" onClick={a.login}>
-                  Войти и настроить
+                  {offline ? "Как работает демо" : "Войти и настроить"}
                 </button>
               ) : (
                 <form className="form inline-form" onSubmit={forward}>
@@ -575,7 +576,7 @@ export function Settings(
                 </span>
                 <div>
                   <h2>Безопасность</h2>
-                  <p>{a.demo ? "Доступна после входа в аккаунт." : a.space.email}</p>
+                  <p>{offline ? "Для настройки защиты нужен локальный сервер." : a.demo ? "Доступна после входа в аккаунт." : a.space.email}</p>
                 </div>
               </div>
               <Toggle
@@ -802,7 +803,7 @@ export function Settings(
       <div className="row wrap settings-footer">
         {a.demo ? (
           <button className="app-btn" onClick={a.login}>
-            Войти в аккаунт
+            {offline ? "О демо" : "Войти в аккаунт"}
           </button>
         ) : (
           !security && (

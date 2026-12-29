@@ -5,7 +5,9 @@
   "type": "module",
   "scripts": {
     "dev": "vite --host 127.0.0.1",
-    "build": "tsc --noEmit && vite build"
+    "build": "tsc --noEmit && vite build",
+    "demo": "npm run build && python standalone.py dist demo/index.html",
+    "test": "node --test tests/*.mjs ../extension/tests/*.mjs"
   },
   "dependencies": {
     "lucide-react": "0.468.0",

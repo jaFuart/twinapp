@@ -4,7 +4,7 @@ import { ExtensionSettings } from "../extension";
 import { Guide, Modal } from "../ui";
 import { type Actions } from "../detail";
 import type { Identity, Message } from "../data";
-import { Brand, Gauge, Icon, Pic, type SymbolName } from "./parts";
+import { Brand, Gauge, Icon, type SymbolName } from "./parts";
 import { sampleNumber } from "./content";
 import { PhoneScreen } from "./art";
 import { matches, type Organizer } from "./cards";
@@ -32,7 +32,7 @@ export function SignIn({
       ? "Войти в Твин"
       : title;
   return (
-    <main className="auth">
+    <main className="auth ds-land">
       <div className="between">
         <Brand />
         <a
@@ -43,6 +43,7 @@ export function SignIn({
           {registering ? "Вход" : "Регистрация"}
         </a>
       </div>
+      <div className="tw-auth-grid">
       <div className="auth-core">
         <h1 className="serif">{heading}</h1>
         {continueWith && <p className="auth-next">{continueWith}</p>}
@@ -56,7 +57,7 @@ export function SignIn({
         {!token && (
           <>
             <div className="or">или</div>
-            <a href={account ? "#app/cards" : "#demo/cards"} className="pill outline large">
+            <a href={account ? "#app/home" : "#demo/home"} className="pill outline large">
               <Icon name={account ? "Grid2X2" : "CircleUserRound"} />
               {account ? "Открыть кабинет" : "Посмотреть демо"}
             </a>
@@ -65,6 +66,7 @@ export function SignIn({
             </div>
           </>
         )}
+      </div>
       </div>
     </main>
   );
@@ -81,14 +83,31 @@ const infoTitles: Record<InfoKind, string> = {
 };
 export function Info({ kind, a }: { kind: InfoKind; a: Actions }) {
   return (
-    <Modal title={infoTitles[kind]} onClose={a.close} className="info-modal">
+    <Modal title={offline && kind === "about" ? "Демо Твина" : infoTitles[kind]} onClose={a.close} className="info-modal">
       {kind === "guide" ? (
         <Guide />
       ) : kind === "extension" ? (
         <ExtensionSettings demo={a.demo} notify={a.notify} />
       ) : (
         <div className="prose">
-          {kind === "about" ? (
+          {offline && kind === "about" ? (
+            <>
+              <p>Здесь можно проверить, как Твин работает с аккаунтами. Адреса и письма вымышлены. Отправка писем и платежи отключены.</p>
+              <ol>
+                <li>Откройте «Коды» на пульте и найдите письмо с кодом входа.</li>
+                <li>Проверьте повтор пароля в разделе «Защита».</li>
+                <li>Посмотрите расходы за месяц в «Подписках».</li>
+              </ol>
+              <p>Используйте только тестовые данные. Изменения карточек остаются в текущей вкладке. В меню профиля можно начать заново.</p>
+              <a className="app-btn dark" href="#demo/home">В демо-кабинет</a>
+            </>
+          ) : offline && kind === "privacy" ? (
+            <>
+              <p>Эта версия открывается без учётной записи и не отправляет поля форм на сервер. Не вводите личные данные и настоящие пароли.</p>
+              <p>Карточки и письма доступны в этой вкладке. Оформление сохраняется в браузере. При копировании текст попадает в системный буфер обмена.</p>
+              <button className="app-btn dark" onClick={a.close}>Понятно</button>
+            </>
+          ) : kind === "about" ? (
             <>
               <p>
                 Твин помогает регистрироваться на сайтах с отдельным адресом и хранить данные
@@ -129,7 +148,6 @@ export function Info({ kind, a }: { kind: InfoKind; a: Actions }) {
           ) : kind === "platforms" ? (
             <>
               <div className="platform">
-                <Pic name="phone" />
                 <PhoneScreen />
               </div>
               <p>
@@ -140,7 +158,7 @@ export function Info({ kind, a }: { kind: InfoKind; a: Actions }) {
                 <b>iOS</b> · Пилотная версия. Для установки на устройство нужна подпись.
               </p>
               <p>Веб-версию можно открыть в браузере телефона и добавить на главный экран.</p>
-              <a href="#app/cards" className="app-btn dark">
+              <a href={offline ? "#demo/cards" : "#app/cards"} className="app-btn dark">
                 Открыть веб-версию
               </a>
             </>
@@ -169,7 +187,8 @@ export function Info({ kind, a }: { kind: InfoKind; a: Actions }) {
   );
 }
 
-export function Profile({ a, logout }: { a: Actions; logout: () => Promise<void> }) {
+export function Profile({ a, logout, restartDemo }: { a: Actions; logout: () => Promise<void>; restartDemo: () => void }) {
+  const [reset, confirmReset] = useState(false);
   const [busy, wait] = useState(false),
     [error, fail] = useState("");
   const items: [SymbolName, string, string][] = [
@@ -200,10 +219,17 @@ export function Profile({ a, logout }: { a: Actions; logout: () => Promise<void>
             <Icon name="ChevronRight" size={15} />
           </a>
         ))}
+        {a.demo && (
+          <button className="row" onClick={() => reset ? restartDemo() : confirmReset(true)}>
+            <Icon name="RotateCcw" />
+            {reset ? "Сбросить изменения в демо" : "Начать демо заново"}
+            <Icon name="ChevronRight" size={15} />
+          </button>
+        )}
         {a.demo ? (
-          <a href={offline ? "#site" : "#login"} className="row">
+          !offline && <a href="#login" className="row">
             <Icon name="LogIn" />
-            {offline ? "Выйти из демо" : "Войти в аккаунт"}
+            Войти в аккаунт
             <Icon name="ChevronRight" size={15} />
           </a>
         ) : (

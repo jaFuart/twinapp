@@ -1,0 +1,52 @@
+body .modal:has(.ds-create-mask) {width:min(468px,calc(100vw - 28px));background:#fffcfa}
+body .modal:has(.ds-create-mask) .dlg-head h2 {font-size:26px;letter-spacing:-.043em;font-weight:565}
+body .modal:has(.ds-create-mask) .dlg-head .modal-x {background:#f0edea;border-radius:50%}
+body .modal .ds-create-mask {display:flex;flex-direction:column;gap:15px;margin-top:12px}
+body .modal .ds-create-mask .dlg-desc {margin:0 0 3px;color:var(--dim)}
+body .modal .ds-create-mask label {font-weight:550;font-size:14px}
+body .modal .ds-create-mask label small {font-size:12px;font-weight:430;color:var(--dim)}
+body .modal .ds-create-mask input:not([type=checkbox]),body .modal .ds-create-mask textarea {background:#fff;font-size:15px;border-radius:13px;border:1px solid #dcd9e2;margin-top:7px;line-height:1.35}
+body .modal .ds-create-mask textarea {min-height:70px;height:76px}
+body .modal .ds-create-mask .examples {display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:0}
+body .modal .ds-create-mask .example-site {display:inline-flex;align-items:center;gap:8px;background:#fff;box-shadow:inset 0 0 0 1px var(--hair);border-radius:26px;padding:5px 13px 5px 6px;min-height:37px;font-size:13px;font-weight:505}
+body .modal .ds-create-mask .example-site .service-logo {font-size:24px}
+body .modal .ds-create-mask .example-site[aria-pressed=true],body .modal .ds-create-mask .example-site:hover {background:var(--selected);color:var(--link-ink);box-shadow:inset 0 0 0 1px var(--glow)}
+body .modal .ds-create-mask .notice {background:transparent;padding:0 1px;border:0;color:var(--dim);font-size:13px;margin:0}
+body .modal .ds-create-mask .btn.primary {background:var(--midnight);color:white;min-height:48px;font-size:15px;font-weight:555}
+body .modal .ds-create-mask .btn.primary:hover {background:var(--accent);color:var(--on-accent)}
+body .modal.sheet {border-radius:26px 0 0 26px;background:#fffdfb}
+body .modal.sheet .sheet-box,body .modal.sheet .sheet-bar {background:#fffdfb}
+body .modal.sheet .sheet-bar .app-small,body .modal.sheet .sheet-inbox {border-radius:22px}
+body .modal.sheet .sheet-bar {border:none;padding-bottom:0}
+body .modal.sheet .ds-slip-id {padding:19px;border-radius:21px;position:relative;isolation:isolate;background:var(--slip);margin-bottom:13px}
+body .modal.sheet .ds-slip-id .grow {min-width:0}
+body .modal.sheet .ds-slip-id h2 {letter-spacing:-.038em;font-size:23px;font-weight:595;line-height:1.2;overflow-wrap:anywhere}
+body .modal.sheet .ds-slip-id .grow p {font-size:13px;font-weight:460;color:#4e4e6a}
+body .modal.sheet .ds-slip-id button {border-radius:50%;background:#ffffffa8}
+body .modal.sheet .ds-slip-id button:hover {background:white}
+body .modal.sheet .contact-sections {display:flex;justify-content:space-between;background:#efedea;border-radius:22px;padding:3px;gap:2px}
+body .modal.sheet .contact-sections button {border-radius:19px;flex:auto;justify-content:center;min-height:35px;font-size:13px;letter-spacing:-.015em}
+body .modal.sheet .contact-sections button[aria-pressed=true] {background:white;color:var(--ink);box-shadow:0 2px 6px #13133115}
+body .modal.sheet .code-line {background:var(--haze);color:var(--ink);border-radius:14px}
+body .modal.sheet .sheet-sub {font-size:16px;letter-spacing:-.03em}
+@media(max-width:520px){
+ body .modal.sheet {border-radius:0}
+ body .modal.sheet .ds-slip-id {gap:12px;padding:15px}
+ body .modal.sheet .ds-slip-id .service-logo {font-size:42px}
+ body .modal.sheet .ds-slip-id h2 {font-size:21px}
+ body .modal.sheet .ds-slip-id .grow p {font-size:12px}
+ body .modal.sheet .contact-sections button {font-size:12px;padding:8px 7px;gap:0}
+ body .modal.sheet .contact-sections button svg {display:none}
+ body .modal .ds-create-mask .examples {gap:6px}
+ body .modal .ds-create-mask .example-site {gap:6px;padding:5px 10px 5px 6px;font-size:13px}
+ body .modal .ds-create-mask .example-site .service-logo {font-size:23px}
+ body .modal .ds-create-mask input:not([type=checkbox]),body .modal .ds-create-mask textarea {font-size:16px}
+}
+@media(max-width:366px){
+ body .modal.sheet .contact-sections button {padding:7px 4px;font-size:11.5px}
+ body .modal:has(.ds-create-mask) {width:calc(100vw - 18px);padding:16px}
+ body .modal:has(.ds-create-mask) .dlg-head h2 {font-size:23px}
+ body .modal .ds-create-mask {gap:12px}
+ body .modal .ds-create-mask .example-site {gap:4px;font-size:12px;padding:5px 8px 5px 6px}
+ body .modal .ds-create-mask .example-site .service-logo {font-size:20px}
+}

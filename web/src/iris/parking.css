@@ -1,0 +1,156 @@
+.park-guest, .park-owner {
+  --p-ink: var(--ink);
+  --p-dark: #5434b2;
+  --p-light: var(--soft);
+  --p-wash: #f7f6fb;
+  --p-line: #e4e0ef;
+  --p-white: #fff;
+  --p-muted: var(--dim);
+  --p-brand: var(--accent);
+  --p-shadow: 0 15px 50px #33215410;
+  line-height: 1.45;
+}
+.park-guest {
+  background: radial-gradient(ellipse at 50% 30%, #ede7ff 1%, transparent 65%), var(--paper);
+  min-height: 100vh;
+  min-height: 100svh;
+  display: grid;
+  place-items: center;
+  font-size: 15px;
+  padding: clamp(14px, 3vw, 40px);
+}
+.park-dialog {
+  width: min(100%, 404px);
+  min-width: 0;
+  overflow: hidden;
+  border: 1px solid var(--p-line);
+  background: var(--p-white);
+  border-radius: 27px;
+  box-shadow: var(--p-shadow);
+}
+.park-art {
+  --sky:#ede8ff; --haze:#dfd6fb; --city:#cec0f2; --glass:#312856; --brand:#6746d4;
+  --paint:#7754de; --hood:#9476ef; --car-dark:#201c3a; --glint:#bca9fb; --stamp:#603fca;
+  --gold:#ffce74; --snow:#fff;
+  position:relative;
+  background:var(--sky);
+  overflow:hidden;
+}
+.park-car { width:100%; display:block; height:auto }
+.park-wordmark { position:absolute; top:7%; left:5%; display:flex; align-items:center; gap:7px; color:var(--p-ink); font-size:18px; font-weight:650; letter-spacing:-.04em }
+.park-wordmark svg.logo {width:29px; height:23px; color:var(--p-dark)}
+.park-halo, .park-lamp, .park-left-glass {transition: opacity .24s ease, fill .24s ease}
+[data-reason="lights"] .park-lamp {fill:var(--gold)}
+[data-reason="lights"] .park-halo {opacity:.5}
+[data-reason="window"] .park-left-glass {opacity:.46}
+.park-chat {display:flex;flex-direction:column;gap:16px;min-height:320px;padding:22px 22px 16px}
+.park-chat h1 {font:620 24px/1.22 var(--sans);letter-spacing:-.04em}
+.park-choices {display:grid;gap:8px}
+.park-choices button, .park-primary, .park-secondary {
+  display:flex;
+  align-items:center;
+  gap:10px;
+  padding:12px 14px;
+  min-height:48px;
+  font-weight:520;
+  border-radius:14px;
+  transition:background .16s ease, border-color .16s ease, transform .15s ease;
+}
+.park-choices button {border:1px solid var(--p-line);text-align:left}
+.park-choices button svg {flex:none;color:var(--p-muted)}
+.park-choices button i {margin-left:auto;display:grid;place-items:center;flex:none;width:18px;height:18px;border-radius:50%;border:1.5px solid var(--p-line)}
+.park-choices button[aria-pressed=true] {border-color:var(--p-dark);background:var(--p-light);color:var(--p-dark)}
+.park-choices button[aria-pressed=true] i {border-color:currentColor}
+.park-choices button[aria-pressed=true] i:before {content:"";width:10px;height:10px;border-radius:50%;background:currentColor}
+.park-choices button[aria-pressed=true] svg {color:currentColor}
+.park-primary, .park-secondary {
+  justify-content:center;
+  width:100%;
+  color:white;
+  font-size:15px;
+  font-weight:560;
+  background:var(--p-brand);
+}
+.park-secondary {background:var(--p-light);color:var(--p-dark)}
+.park-chat > button {margin-top:auto}
+.park-private {display:flex;gap:6px;align-items:center;justify-content:center;text-align:center;color:var(--p-muted);font-size:13px;padding:0 12px 20px}
+.park-hint {display:flex;align-items:center;gap:12px;font-size:14px;color:var(--p-muted)}
+.park-hint svg {flex:none;color:var(--p-dark)}
+.park-bubble {max-width:95%;align-self:start;display:grid;gap:3px;padding:11px 15px;border-radius:14px 14px 14px 4px;background:var(--p-wash)}
+.park-bubble.mine {align-self:end;background:var(--p-light);border-radius:14px 14px 4px 14px}
+.park-bubble small {color:var(--p-muted);font-size:12px}
+.park-bubble.mine small {color:var(--p-dark)}
+.park-error {font-size:14px;color:var(--p-ink);padding:11px 14px;background:var(--p-light);border-radius:14px}
+.park-error button {text-decoration:underline;color:var(--p-dark)}
+.park-owner .park-error {margin:14px 0}
+.park-center {display:flex;flex-direction:column;align-items:center;text-align:center;justify-content:center;flex:1;gap:10px;padding:24px 12px}
+.park-center p {font-size:14px;color:var(--p-muted);max-width:260px}
+.park-orb {display:grid;place-items:center;width:56px;height:56px;border-radius:50%;background:var(--p-light);color:var(--p-dark)}
+.park-orb svg {width:27px;height:27px;stroke-width:1.6}
+.park-owner {container:parking / inline-size;font-size:15px}
+.park-owner h3 {font-size:17px;font-weight:580;letter-spacing:-.025em}
+.park-start, .park-columns {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:26px;margin-top:24px}
+.park-start {align-items:center;background:var(--p-wash);border-radius:24px;overflow:hidden;border:1px solid var(--p-line);gap:0}
+.park-start .park-art {align-self:stretch;display:flex;align-items:flex-end}
+.park-start .park-car {align-self:flex-end}
+.park-start > div:last-child {padding:26px}
+.park-start p {margin:12px 0 22px;color:var(--p-muted);font-size:15px}
+.park-columns section {min-width:0}
+.park-columns h2 {margin-bottom:15px}
+.park-ticket {border-radius:19px;border:1px solid var(--p-line);overflow:hidden;background:var(--p-white);margin-bottom:15px}
+.park-pass {width:100%;height:auto;display:block}
+.park-ticket .park-pass {background:#6040c8}
+.park-ticket:has([aria-checked=false]) .park-pass {filter:grayscale(.85)}
+.park-switch, .park-switch span {display:flex;align-items:center;gap:8px;font-size:14px;font-weight:520}
+.park-switch {width:100%;min-height:54px;padding:10px 17px;justify-content:space-between}
+.park-switch span:before {content:"";width:8px;height:8px;background:var(--positive);border-radius:50%}
+.park-switch i {width:40px;height:24px;background:var(--p-brand);border-radius:16px;position:relative}
+.park-switch i:after {content:"";background:white;width:18px;height:18px;position:absolute;top:3px;left:19px;border-radius:50%;transition:left .2s ease}
+.park-switch[aria-checked=false] i,.park-switch[aria-checked=false] span:before {background:var(--p-muted)}
+.park-switch[aria-checked=false] i:after {left:3px}
+.park-row, .park-confirm {display:flex;gap:12px;flex-wrap:wrap;margin-top:14px}
+.park-confirm button {flex:1}
+.park-row {justify-content:space-between}
+.park-row button, .park-link {display:flex;align-items:center;justify-content:center;gap:7px;color:var(--p-dark);min-height:44px;font-size:14px;font-weight:510}
+.park-row button svg {width:16px;height:16px}
+.park-note {color:var(--p-muted);font-size:13px;margin:12px 0}
+.park-owner .park-hint {padding:0 4px;margin-top:18px}
+.park-feed {display:flex;flex-direction:column;gap:14px}
+.park-feed .park-center {background:var(--p-wash);border-radius:20px;min-height:260px}
+.park-signal {display:flex;flex-direction:column;gap:9px;padding:18px 18px 8px;border:1px solid var(--p-line);border-radius:20px}
+.park-signal > small {display:flex;gap:6px;align-items:center;color:var(--p-dark);font-size:13px}
+.park-signal h3 {margin-bottom:7px}
+.park-signal .park-bubble {margin-bottom:10px}
+.park-print {display:none}
+@container parking (max-width:680px) {
+  .park-columns,.park-start {grid-template-columns:1fr}
+  .park-columns, .park-start {max-width:450px;margin-inline:auto}
+  .park-start > div:last-child {padding:19px}
+  .park-feed .park-center {min-height:190px}
+}
+@media (hover:hover) {
+  .park-choices button:hover {border-color:var(--p-dark)}
+  .park-primary:hover, .park-secondary:hover {filter:brightness(.95)}
+  .park-row button:hover, .park-link:hover {text-decoration:underline}
+}
+@media (max-width:390px) {
+  .park-guest {padding:10px;font-size:14px}
+  .park-chat {padding:18px 14px 14px;min-height:300px;gap:14px}
+  .park-choices button {padding:10px}
+  .park-wordmark {font-size:16px;top:5%}
+  .park-private {font-size:12px}
+}
+@media (prefers-color-scheme:dark) {
+  .park-guest {
+    background:radial-gradient(ellipse at 50% 25%,#2b2149,transparent 65%),#151225;
+    --p-ink:#f5f2ff;--p-muted:#c6c0d8;--p-white:#211e31;--p-wash:#191729;
+    --p-line:#514863;--p-light:#382f55;--p-dark:#c4b4ff;--p-brand:#704ddb;color:var(--p-ink)
+  }
+  .park-guest .park-art {--sky:#352c58;--haze:#45386d;--city:#554585;--glass:#292343;--glint:#b8a0f4}
+}
+@media print {
+  html:has(.park-print),body:has(.park-print) {background:white!important;overflow:visible!important;margin:0!important;padding:0!important;height:auto!important}
+  body:has(.park-print) > :not(.park-print) {display:none!important}
+  .park-print {display:block!important;print-color-adjust:exact;-webkit-print-color-adjust:exact;margin:10mm auto;width:110mm;max-width:100%;break-inside:avoid}
+  .park-print svg.park-pass {display:block;width:100%;height:auto}
+}

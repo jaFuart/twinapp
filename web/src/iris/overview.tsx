@@ -1,9 +1,11 @@
+import { Start } from "./start";
+import { examples, otherMatch } from "../pult/demo";
 import { useState } from "react";
 import { Protection } from "./security";
 import { RenewalNotice } from "./renewals";
-import { type Message, type Identity, type Space, dateLabel } from "../data";
+import { type Message, type Identity, type Space } from "../data";
 import { verificationCode } from "../mail-code";
-import { Gauge, Icon, Plastic, ServiceLogo, Trend, type SymbolName } from "./parts";
+import { Gauge, Icon, ServiceLogo, Trend, type SymbolName } from "./parts";
 import { pages, type Page } from "./navigation";
 import { CodeButton } from "./code";
 import type { Organizer } from "./cards";
@@ -36,6 +38,8 @@ function Activity({ values }: { values: number[][] }) {
 }
 type Props = {
   assessment: boolean;
+  copy:(value:string)=>void;
+  masked:boolean;
   organizer: Organizer;
   space: Space;
   demo: boolean;
@@ -44,7 +48,7 @@ type Props = {
   create: () => void;
 };
 export function Overview({
-  assessment,
+  assessment, copy, masked,
   organizer,
   space,
   demo,
@@ -52,13 +56,11 @@ export function Overview({
   openLetter,
   create,
 }: Props) {
+  if(!assessment) return <Start {...{demo,space,organizer,openCard,openLetter,create,copy,masked}}/>;
   const prefix = demo ? "#demo/" : "#app/";
   const incoming = space.messages.filter((m) => m.direction === "inbound" && !["request", "quarantine"].includes(m.state));
   const stamps = Array.from({ length: 30 }, (_, i) => Date.now() / 1000 - (29 - i) * 86400);
   const received = incoming.filter((m) => m.created_at > stamps[0] - 86400);
-  const recent = space.identities
-    .filter((c) => organizer.get(c).folder === "active")
-    .slice(0, 3);
   const created = space.identities.filter((c) => c.created_at > stamps[0] - 86400);
   const unread = received.filter((m) => !m.read);
   const codes = received.filter(
@@ -68,17 +70,13 @@ export function Overview({
     stamps.map((t) => items.filter((x) => x.created_at <= t).length),
   );
   const mfa = space.mfa;
-  const showChecks = assessment && !demo;
+  const showChecks = !demo;
   const enabled = Number(!!mfa) + Number(!!space.privateVault);
   const active = space.identities.filter((c) => c.email_alias.state === "active");
   return (
     <div className="inside">
-      <h1>{assessment ? "Уровень защиты" : demo ? "Привет, Мила!" : "Добро пожаловать!"}</h1>
-      <p className="lead">
-        {assessment
-          ? "Настройки входа и активные почтовые адреса."
-          : "Ваши маски, письма и рекомендации."}
-      </p>
+      <h1>Уровень защиты</h1>
+      <p className="lead">Настройки входа и активные почтовые адреса.</p>
       {!demo && <RenewalNotice rows={space.reminders||[]}/>}
       {space.forwarding.inbound_paused && (
         <div className="mail-status" role="status">
@@ -118,8 +116,7 @@ export function Overview({
           {space.nextCursor && <p className="subtle">Учтены только загруженные письма.</p>}
         </article>
       </div>
-      {assessment && !demo && <Protection space={space}/>}
-      {assessment ? (
+      {!demo && <Protection space={space}/>}
         <article className="box">
           <div className="between">
             <h2>Ваши адреса</h2>
@@ -143,34 +140,6 @@ export function Overview({
             </button>
           ))}
         </article>
-      ) : (
-        <article className="box">
-          <div className="between">
-            <h2>Новые сообщения</h2>
-            <a href={prefix + "inbox"} className="small textlink">
-              Все входящие
-            </a>
-          </div>
-          {incoming.length ? (
-            incoming.slice(0, 3).map((m) => {
-              const c = space.identities.find((c) => c.id === m.identity_id);
-              return (
-                <button key={m.id} className="dash-row" onClick={() => openLetter(m)}>
-                  <ServiceLogo contact={c} />
-                  <div className="grow">
-                    <strong className="ell">{c?.label || m.sender}</strong>
-                    <p className="ell">{m.subject || "Без темы"}</p>
-                  </div>
-                  <small>{dateLabel(m.created_at)}</small>
-                  <Icon name="ChevronRight" size={17} />
-                </button>
-              );
-            })
-          ) : (
-            <p className="lead">Писем пока нет.</p>
-          )}
-        </article>
-      )}
       <div className="row wrap">
         <button className="app-btn dark" onClick={create}>
           <Icon name="Plus" size={17} />
@@ -186,41 +155,20 @@ export function Overview({
           Как это работает
         </a>
       </div>
-      {!assessment && !!recent.length && (
-        <article className="box recent-masks">
-          <div className="between">
-            <h2>Мои маски</h2>
-            <a className="small textlink" href={prefix + "cards"}>
-              Все маски
-            </a>
-          </div>
-          {recent.map((c) => (
-            <button className="dash-row" key={c.id} onClick={() => openCard(c)}>
-              <ServiceLogo contact={c} />
-              <div className="grow">
-                <strong>{c.label}</strong>
-                <p>{c.site_host || "Почтовый контакт"}</p>
-              </div>
-              <Icon name="ChevronRight" />
-            </button>
-          ))}
-        </article>
-      )}
     </div>
   );
 }
 
-const checks: [string, string, SymbolName][] = [
-  [
-    "Общая почта в открытом доступе",
-    "У магазина и форума совпадает адрес для связи.",
-    "MailWarning",
-  ],
-  ["Одинаковые пароли", "Два профиля используют одну комбинацию.", "KeyRound"],
-  ["Устаревший номер", "В старой анкете остался номер телефона.", "Phone"],
-];
-function Monitor() {
-  const [done, setDone] = useState<number[]>([]);
+function Monitor({space}:{space:Space}) {
+  const pair=examples.map(item=>space.identities.find(c=>c.id==="c"+item.id)).find(c=>otherMatch(c,space));
+  const duplicate=pair&&otherMatch(pair,space);
+  const checks: [string, string, SymbolName][] = [
+    duplicate&&pair?["Одинаковые пароли","Два аккаунта с одним паролем — «"+pair.label+"» и «"+duplicate.label+"».","KeyRound"]:
+      ["Пароли без повторов","У тестовых сайтов разные пароли.","KeyRound"],
+    ["Второй фактор",space.mfa?"Подтверждение входа включено.":"Проверьте настройки входа в аккаунт.","Fingerprint"],
+    ["Подписки","Сверьте ближайшие платежи с подписками, которыми пользуетесь.","CreditCard"],
+  ];
+  const [done, setDone] = useState<number[]>(()=>!duplicate?[0]:[]);
   return (
     <>
       <p className="lead">Пример отчёта. Поиск по реальным базам отключён.</p>
@@ -236,6 +184,9 @@ function Monitor() {
             <div className="grow">
               <b>{h}</b>
               <p>{p}</p>
+              <a className="folio-check-link" href={["#demo/cards/vault-"+(pair?pair.id.slice(1):4),"#demo/security","#demo/pay"][n]}>
+                  {["Данные для входа","Безопасность","Календарь"][n]} <Icon name="ArrowUpRight" size={14}/>
+              </a>
             </div>
             <button
               className={"app-btn " + (done.includes(n) ? "done" : "")}
@@ -252,53 +203,6 @@ function Monitor() {
                 "Проверить"
               )}
             </button>
-          </div>
-        ))}
-      </div>
-    </>
-  );
-}
-function VirtualCard() {
-  const [limit, change] = useState(5000),
-    [paused, toggle] = useState(false);
-  return (
-    <>
-      <p className="lead">
-        Пример управления расходами. Без реального выпуска карт и платежей.
-      </p>
-      <div className="dashboard-grid">
-        <div className="box demo-card">
-          <Plastic paused={paused} />
-        </div>
-        <div className="box spend">
-          <h2>Лимит на месяц</h2>
-          <b>{limit.toLocaleString("ru-RU")} ₽</b>
-          <input
-            type="range"
-            min="1000"
-            max="20000"
-            step="500"
-            value={limit}
-            onChange={(e) => change(Number(e.target.value))}
-            aria-label="Лимит на месяц"
-          />
-          <p>Подписки · последние 30 дней</p>
-          <button className="app-btn dark" onClick={() => toggle(!paused)}>
-            <Icon name="LockKeyhole" size={17} />
-            {paused ? "Возобновить" : "Приостановить"}
-          </button>
-        </div>
-      </div>
-      <div className="box">
-        <h2>Подписки</h2>
-        {["Кинопоиск", "Okko"].map((name, i) => (
-          <div key={name} className="dash-row">
-            <ServiceLogo name={name} />
-            <div className="grow">
-              <b>{name}</b>
-              <p>Ежемесячный платёж</p>
-            </div>
-            <b>{i ? "199" : "299"} ₽</b>
           </div>
         ))}
       </div>
@@ -322,12 +226,10 @@ export function Preview({
     <div className="inside">
       <div className="between">
         <h1>{pages[page]}</h1>
-        <span className="demo-chip">{tel && lab ? "Учебный режим" : "Идея"}</span>
+        <span className="demo-chip">{page==="watch" ? "Демо" : tel && lab ? "Учебный режим" : "Идея"}</span>
       </div>
       {page === "watch" ? (
-        <Monitor />
-      ) : page === "pay" ? (
-        <VirtualCard />
+        <Monitor space={space}/>
       ) : (
         <>
           <p className="lead">

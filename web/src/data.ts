@@ -1,4 +1,8 @@
+import { exampleLetters } from "./pult/demo";
+
+export const demoSession = "twin.demo.v2";
 export interface Identity {
+  sampleRevision?: number;
   demoPhone?: string;
   organizer?: { star: boolean; category: string; folder: "active" | "ignored" | "trash"; version: number };
   id: string;
@@ -191,6 +195,13 @@ export function demoSpace(): Space {
     phoneLab:
       location.protocol === "file:" ||
       ["localhost", "127.0.0.1", "[::1]"].includes(location.hostname),
+    reminders: ([
+      ["Кинопоиск","c4",29900,4],["Яндекс","c0",39900,12],["Okko","c11",19900,24],
+    ] as const).map(([name,identity_id,amount_minor,day],i)=>({
+      id:"rem"+i,version:1,name,identity_id,amount_minor,
+      first_date:new Date(Date.UTC(new Date().getFullYear(),new Date().getMonth()-1,day)).toISOString().slice(0,10),
+      interval:"month" as const,notice_days:2,last4:"",active:true,
+    })),
     identities: samples.map(([label, site, alias, phone], i) => ({
       id: "c" + i,
       label,
@@ -206,7 +217,7 @@ export function demoSpace(): Space {
         forwarding_enabled: false,
       },
     })),
-    messages: exampleMail.map(([index, subject, body, sender], i) => ({
+    messages: [...exampleLetters(now), ...exampleMail.map<Message>(([index, subject, body, sender], i) => ({
       id: "m" + i,
       identity_id: "c" + index,
       conversation_id: "t" + i,
@@ -217,7 +228,7 @@ export function demoSpace(): Space {
       read: i > 1,
       direction: "inbound",
       state: "received",
-    })),
+    }))].sort((a,b)=>b.created_at-a.created_at),
     quota: { used: samples.length, limit: 50 },
     email: "",
     forwarding: { address: null, pending_address: null },
@@ -228,7 +239,7 @@ export function demoSpace(): Space {
 export function localSpace(): Space {
   const defaults = demoSpace();
   try {
-    const value = JSON.parse(sessionStorage.getItem("ukrytie.demo.v1") || "null");
+    const value = JSON.parse(sessionStorage.getItem(demoSession) || "null");
     if (
       value &&
       Array.isArray(value.identities) &&

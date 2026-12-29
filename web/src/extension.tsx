@@ -190,9 +190,10 @@ export function ExtensionSettings({
         </div>
       </div>
       {standalone ? (
-        <a className="btn secondary" href={"http://localhost:8080" + settingsUrl}>
-          Открыть настройки в локальном кабинете
-        </a>
+        <div className="form">
+          <p>Расширение подключается к локальному серверу. В демо можно посмотреть, как карточка хранит логин, пароль и письма для одного сайта.</p>
+          <a className="btn secondary" href="#demo/cards">Открыть карточки</a>
+        </div>
       ) : (
         <>
           <a className="btn secondary" download href={archiveUrl}>

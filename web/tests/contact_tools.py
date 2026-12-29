@@ -31,14 +31,14 @@ def fits_mobile(page, panel):
 
 def open_card(page, mail, password):
     page.goto(CABINET)
-    page.get_by_role("link", name="Вход", exact=True).first.click()
+    page.get_by_role("link", name="Войти", exact=True).first.click()
     dialog = page.get_by_role("dialog")
     page.get_by_label("Электронная почта").fill(mail)
     page.get_by_label("Пароль", exact=True).fill(password)
     page.get_by_role("button", name="Войти", exact=True).click()
     expect(page.locator(".cabinet")).to_be_visible()
     expect(dialog).to_have_count(0)
-    page.get_by_role("button", name="Новая маска", exact=True).first.click()
+    page.get_by_role("button", name="Добавить сайт", exact=True).first.click()
     label = "Проверка инструментов контакта"
     dialog.get_by_label("Название", exact=True).fill(label)
     dialog.get_by_label(re.compile("^Сайт")).fill("contact-tools.example.test")

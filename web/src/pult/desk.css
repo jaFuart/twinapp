@@ -1,0 +1,111 @@
+@media(max-width:1130px){
+ .ds-desk-body {grid-template-columns:minmax(0,1.52fr) minmax(295px,1fr);gap:16px}
+ .ds-mail-row {gap:10px}
+ .ds-mail-row>button {grid-template-columns:auto minmax(0,1fr);gap:0 12px;min-height:75px;grid-template-rows:auto auto;align-content:center}
+ .ds-mail-row .service-logo {grid-area:1/1/3/2}
+ .ds-mail-row .ds-subject {grid-area:2/2;align-self:start;margin-top:3px;font-size:13px}
+ .ds-mail-row .ds-from {align-self:end}
+ .ds-mail-row .mail-code .code-line {padding-inline:9px}
+ .ds-slip-main {padding:20px 52px 23px 20px}
+ .ds-pin,.ds-copy-id {right:12px}
+ .ds-summary .tw-activity,.ds-incoming {padding:20px 22px}
+ .ds-info {padding:0 20px}
+ .ds-favorites {gap:12px}
+ .ds-slip-line {font-size:15px}
+}
+@media(max-width:930px){
+ .ds-desk-body {grid-template-columns:minmax(0,1fr);gap:17px}
+ .ds-summary {grid-template-columns:1.04fr 1fr;grid-template-rows:auto}
+ .ds-info a {min-height:93px}
+ .ds-head-buttons .ds-cta {font-size:14px;padding-inline:16px;min-height:45px}
+ .ds-user .app-content .ds-greet h1 {font-size:39px}
+ .ds-overview {--lift:74px}
+ .ds-favorites {gap:10px}
+ .ds-slip-main {min-height:136px;padding:17px 42px 19px 16px}
+ .ds-slip-head {gap:10px}
+ .ds-slip-head>.service-logo {font-size:36px}
+ .ds-slip-head b {font-size:16px}
+ .ds-slip-head small {font-size:12px}
+ .ds-pin,.ds-copy-id {right:8px;width:33px;height:33px}
+ .ds-pin {top:11px}
+ .ds-copy-id {bottom:13px}
+ .ds-slip-line {font-size:13px;letter-spacing:-.03em}
+ .ds-slip,.ds-add-slip {border-radius:20px}
+ .ds-mail-row>button {min-height:71px}
+ .ds-mail-row {gap:16px}
+ .ds-mail-row time {font-size:13px}
+}
+@media(max-width:760px){
+ .ds-overview {--lift:62px;padding-bottom:22px}
+ .ds-overview .ds-ink-banner {padding:26px 0 calc(var(--lift) + 10px);background-position:76% 74%;--ds-tone:linear-gradient(180deg,var(--midnight) 0%,#10103255 45%,#100e3270 76%,#101032ab 100%),linear-gradient(90deg,#10102e55,transparent 65%)}
+ .cabinet.ds-user .ds-overview .ds-greet h1 {font-size:clamp(31px,5.75vw,39px)}
+ .ds-greet time {font-size:13px;margin-bottom:9px}
+ .ds-head-buttons .ds-dim {display:none}
+ .ds-head-buttons .ds-cta {min-height:41px;gap:6px;padding-inline:14px;font-size:13px}
+ .ds-stripe {margin-top:33px}
+ .ds-stripe a {font-size:14px}
+ .ds-stripe a:first-child {font-size:16px}
+ .ds-favorites {display:flex;flex-wrap:nowrap;gap:12px;padding:5px var(--gutter) 8px;margin:-5px calc(-1 * var(--gutter)) 0;overflow-x:auto;scrollbar-width:none;scroll-snap-type:x mandatory;scroll-padding-inline:var(--gutter);overscroll-behavior-x:contain}
+ .ds-favorites>* {flex:0 0 min(78vw,295px);scroll-snap-align:start}
+ .ds-slip-main {padding:18px 56px 18px 18px;min-height:136px}
+ .ds-slip-line {font-size:15px;letter-spacing:-.02em}
+ .ds-slip-head>.service-logo {font-size:38px}
+ .ds-pin,.ds-copy-id {right:12px;width:36px;height:36px}
+ .ds-copy-id {bottom:11px}
+ .ds-desk-body {margin:11px 0 16px}
+ .ds-summary .tw-activity,.ds-incoming {padding:18px}
+ .ds-info {padding:0 18px}
+ .ds-summary {gap:12px}
+ .ds-user .app-content .ds-row-top h2 {font-size:22px}
+ .ds-user .app-content h2 {font-size:18px}
+ .ds-user .app-content .tw-card-actions .app-btn {padding-inline:15px}
+ .ds-user .app-content .tw-card-actions .app-btn.tw-create {display:none}
+ .ds-user .tw-card-actions .app-btn:first-child {min-height:38px}
+ .ds-mail-row time {font-size:12px}
+}
+@media(max-width:610px){
+ .ds-summary {grid-template-columns:1fr}
+ .ds-summary .tw-activity {min-height:218px}
+ .ds-info a {min-height:73px}
+ .ds-mail-row {gap:8px}
+ .ds-mail-row>button {gap:0 10px}
+ .ds-mail-row .service-logo {font-size:35px}
+ .ds-mail-row .ds-from {font-size:14px}
+ .ds-overview .ds-head-buttons {display:none}
+ .ds-overview .tw-helpers {font-size:12px;gap:10px}
+ .ds-overview .tw-helpers a {font-size:12px}
+ .ds-pick button {font-size:12px;min-height:30px;padding:0 12px}
+ .ds-summary .tw-count strong {font-size:30px}
+ .ds-user .app-content .ds-row-top h2 {font-size:21px}
+ .ds-incoming {padding:16px 16px 8px}
+ .ds-incoming .ds-mail-list {margin-top:8px}
+ .ds-mail-row:has(.mail-code) {display:grid;grid-template-columns:minmax(0,1fr) auto;grid-template-rows:auto auto;column-gap:5px;row-gap:0}
+ .ds-mail-row:has(.mail-code)>button {grid-area:1/1/3/2;min-height:82px}
+ .ds-mail-row:has(.mail-code) time {grid-area:1/2;align-self:end}
+ .ds-mail-row:has(.mail-code) .mail-code {grid-area:2/2;align-self:start;margin-top:4px}
+ .ds-mail-row .mail-code .code-line {height:29px;gap:6px;padding-inline:7px;border-radius:9px}
+ .ds-mail-row .mail-code .code-line strong {font-size:12px;letter-spacing:.04em}
+ .ds-mail-row .code-line svg {width:13px}
+ .ds-user .app-content .tw-card-actions .app-btn:first-child {padding-inline:10px}
+ .ds-stripe {margin-top:37px}
+ .ds-stripe a {font-size:13px;gap:4px}
+ .ds-stripe a:first-child {font-size:15px}
+ .ds-stripe a span {display:none}
+}
+@media(max-width:390px){
+ .ds-user .app-content .ds-row-top h2 {font-size:19px}
+ .ds-row-top {gap:6px}
+ .ds-pick button {font-size:12px;min-height:28px;padding-inline:10px}
+ .ds-stripe a:first-child {font-size:14px}
+ .ds-stripe a {gap:3px;font-size:12px}
+ .ds-stripe {gap:6px}
+ .ds-incoming {padding-inline:13px}
+ .ds-user .app-content .tw-card-actions .app-btn:first-child {padding:0;width:38px;font-size:0;gap:0}
+ .ds-slip-line {font-size:14px}
+ .ds-greet h1 {font-size:29px}
+ .cabinet.ds-user .app-content .cards-page h1 {font-size:25px}
+ .ds-mail-row .service-logo {font-size:30px}
+ .ds-mail-row>button {gap:0 8px}
+ .ds-mail-row .ds-subject {font-size:12px}
+ .ds-mail-row:has(.mail-code) .mail-code small {left:auto;right:0;translate:none}
+}

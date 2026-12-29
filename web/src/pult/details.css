@@ -1,0 +1,72 @@
+body .auth.ds-land {background-color:var(--midnight);background-position:50% 62%;background-size:cover;padding:22px max(5vw,calc((100vw - 1480px)/2));--ds-tone:linear-gradient(180deg,#0f0d3433,#1614344a)}
+body .auth.ds-land>.between {color:white}
+body .auth.ds-land>.between a:not(.brand) {background:#ffffff0b;color:white;box-shadow:inset 0 0 0 1px #ffffff42;min-height:42px;border:0;border-radius:32px}
+body .auth.ds-land>.between a.tw-map-link {background:none;box-shadow:none;padding-inline:16px}
+body .auth.ds-land>.between a:not(.brand):hover {background:#ffffff29;color:#fff}
+.auth.ds-land>.between .brand .logo {color:#6245ec}
+.auth.ds-land>.between .brand .word {color:white}
+.ds-land .tw-auth-grid {display:block;margin:clamp(28px,6svh,85px) auto 40px;max-width:472px;color:var(--ink);border-radius:29px;box-shadow:0 12px 66px #1a144c2b;background:#fffcf9;border:1px solid #fff9;padding:0}
+.ds-land .tw-auth-grid .auth-core {padding:clamp(30px,3.3vw,46px) clamp(30px,3.35vw,48px)}
+.ds-land .tw-auth-grid .auth-core h1 {font-size:clamp(29px,2.38vw,37px);letter-spacing:-.05em;font-weight:555;text-align:center;margin-bottom:29px}
+.ds-land .tw-auth-grid .tw-hint {margin:0 auto 15px;display:block;width:max-content;max-width:100%;text-align:center;line-height:1.45;border-radius:13px;font-size:12px}
+.auth.ds-land .auth-core .form input:not([type=checkbox]) {border-radius:14px;background:#fff}
+.auth.ds-land .auth-core .form a.btn.primary,.auth.ds-land .auth-core .pill.outline.large {border-radius:44px;min-height:49px;display:flex;align-items:center;justify-content:center;line-height:1.3}
+.auth.ds-land .auth-core .form a.btn.primary {color:var(--moon);background:var(--midnight);font-weight:550;padding:0 20px}
+.auth.ds-land .auth-core .form a.btn.primary:hover {background:var(--accent);color:var(--on-accent)}
+.auth.ds-land .auth-core .auth-hint {font-size:12px}
+.ds-user .app-content.mailroom .mail-frame {border-radius:22px;border-color:#26244216;background:#fff}
+.cabinet.ds-user .app-content.mailroom {padding:23px var(--gutter) 27px}
+.cabinet.ds-user .app-content .mail-actions h1 {font-size:24px;letter-spacing:-.037em}
+.ds-user .mail-frame .mail-pane {background:#fff}
+.ds-user .mail-frame .mail-actions {padding-inline:19px}
+.ds-user .mail-frame .message-row.selected {box-shadow:none;background:#edeaff}
+.ds-user .mail-frame .message-pane {background-color:#fffcf9}
+.ds-user .mail-frame .read-head {background-color:transparent}
+.ds-user .mail-frame .message-pane h2 {font-size:clamp(23px,2.15vw,34px);line-height:1.12;letter-spacing:-.044em}
+.ds-user .mail-frame .message-pane .code-line {background:var(--haze);color:var(--ink);border-radius:19px;border:none}
+.ds-user .mail-frame .message-pane .empty h2 {font-size:24px}
+.ds-user .app-content .in-tabs button,.ds-user .app-content .in-tabs a {border-radius:32px}
+.ds-user .app-content .settings>.in-tabs {border-radius:28px}
+.ds-user .app-content .inside .lead {max-width:46em}
+body .modal:not(.story-modal) {border-radius:26px}
+body .modal .app-btn,body .modal .btn,body .modal .pill {border-radius:28px}
+body .modal .app-btn.dark,body .modal .btn.primary {box-shadow:none}
+body .modal:not(.story-modal) .dlg-head h2 {letter-spacing:-.044em;font-weight:575}
+body .modal::backdrop {background:#0e0b2f6e;backdrop-filter:blur(6px)}
+.ds-user .mail-frame .message-row .service-logo {font-size:38px}
+.ds-user .app-content .inside .settings-head {margin-bottom:20px}
+@media(min-width:1120px){
+ .ds-user .mail-frame {grid-template-columns:clamp(389px,34vw,476px) minmax(0,1fr)}
+}
+@media(max-width:1119px){
+ .cabinet.ds-user .app-content.mailroom {padding:18px}
+ .ds-user .mail-frame .mail-actions {padding-inline:12px}
+}
+@media(max-width:900px){
+ .cabinet.ds-user .app-content.mailroom {padding:10px}
+ .ds-user .app-content.mailroom .mail-frame {border-radius:17px}
+}
+@media(max-width:760px){
+ .cabinet.ds-user .app-content.mailroom {padding:0}
+ .ds-user .app-content.mailroom .mail-frame {border-radius:0}
+ .cabinet.ds-user .app-content .mail-actions h1 {font-size:20px}
+ .ds-user .mail-frame .mail-actions {padding-inline:14px}
+ body .modal.sheet {border-radius:0}
+}
+@media(max-width:650px){
+ body .auth.ds-land {padding:17px 16px 21px}
+ .auth.ds-land>.between .brand {font-size:25px}
+ body .auth.ds-land>.between a.tw-map-link {padding:0 7px;margin:0 6px 0 auto}
+ body .auth.ds-land>.between a.pill {min-width:0;padding:0 14px;min-height:39px;font-size:13px}
+ .ds-land .tw-auth-grid .auth-core {padding:28px 23px}
+ .ds-land .tw-auth-grid {margin:30px auto;border-radius:24px}
+ .ds-land .tw-auth-grid .auth-core h1 {font-size:28px}
+ .ds-land .tw-auth-grid .tw-hint {margin-bottom:12px}
+}
+@media(max-width:370px){
+ body .auth.ds-land {padding-inline:12px}
+ .ds-land .tw-auth-grid .auth-core {padding:24px 16px}
+ .ds-land .tw-auth-grid .auth-core h1 {font-size:25px}
+ .auth.ds-land>.between .brand{font-size:23px}
+ .ds-user .mail-frame .mail-actions {padding-inline:10px}
+}

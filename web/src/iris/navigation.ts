@@ -4,7 +4,8 @@ export const pages = {
   scan: "Уровень защиты",
   watch: "Мониторинг",
   pay: "Подписки",
-  cards: "Все маски",
+  parking: "Парковка",
+  cards: "Все сайты",
   fav: "Избранное",
   ignored: "Скрытые",
   trash: "Корзина",
@@ -63,13 +64,17 @@ const legacy: Record<string, Page> = {
 export function parseView(): View {
   const hash = location.hash.slice(1);
   if (hash.startsWith("/") && Object.hasOwn(legacy, hash.slice(1)))
-    return { kind: "app", page: legacy[hash.slice(1)] };
+    return { kind: offline ? "demo" : "app", page: legacy[hash.slice(1)] };
   const [key, id] = hash.split("/");
-  if (key === "app" || key === "demo")
-    return { kind: key, page: Object.hasOwn(pages, id) ? (id as Page) : "cards" };
+  if (key === "app" || key === "demo") {
+    const page = Object.hasOwn(pages, id) ? (id as Page) : "cards";
+    const kind = offline ? "demo" : key;
+    return { kind, page: kind === "demo" && page === "parking" ? "home" : page };
+  }
   if (key === "login" || key === "signup")
-    return { kind: "auth", mode: key === "login" ? "login" : "register" };
-  if (!hash && offline) return { kind: "demo", page: "cards" };
+    return offline
+      ? { kind: "demo", page: "home" }
+      : { kind: "auth", mode: key === "login" ? "login" : "register" };
   return {
     kind: "site",
     path: ["plans", "feature", "gallery", "stories", "help", "steps"].includes(key)
@@ -78,6 +83,7 @@ export function parseView(): View {
   };
 }
 export function tokenLink() {
+  if (offline) return null;
   const params = new URLSearchParams(location.search),
     action = params.get("action") || "";
   const token =
@@ -90,6 +96,7 @@ export function tokenLink() {
     : null;
 }
 export function initialView(): View {
+  if (offline) return parseView();
   const token = tokenLink();
   if (token) return token;
   const params = new URLSearchParams(location.search);

@@ -1,4 +1,5 @@
 import { useState, type FormEvent } from "react";
+import { shortDate } from "../pult/demo";
 import { api, type Renewal } from "../data";
 import type { Actions } from "../detail";
 import { Modal } from "../ui";
@@ -24,6 +25,16 @@ function Editor({ a, row, close }: { a: Actions; row: Renewal | null; close: () 
     setBusy(true);
     setError("");
     try {
+      if(a.demo){
+        a.setDemo(s=>{
+          const records=(s.reminders||[]).filter(r=>r.id!==row?.id);
+          const next=info?[...records,{...info,id:row?.id||requestId,version:(row?.version||0)+1}]:records;
+          return {...s,reminders:next};
+        });
+        a.notify(info?"Пример подписки сохранён":"Запись удалена из демо");
+        close();
+        return;
+      }
       if (row)
         await api(path + "/" + row.id, info ? "PATCH" : "DELETE", {
           ...info,
@@ -228,7 +239,7 @@ export function Renewals({ actions: a }: { actions: Actions }) {
         </button>
       </div>
       <p className="lead">
-        Запланированные расходы по вашим записям. Твин не проводит платежи.
+        {a.demo ? "Демо. Изменения видны только в этой вкладке." : "Запланированные расходы по вашим записям."} Твин не проводит платежи.
       </p>
       <div className="dashboard-grid">
         <article className="box twin-calendar">
@@ -316,7 +327,8 @@ export function Renewals({ actions: a }: { actions: Actions }) {
                       : periods[r.interval] + " · " + humanDay(next)}
                   {r.card_name && " · " + r.card_name}
                   {r.last4 && " · •• " + r.last4}
-                  {card && " · " + card.label}
+                  {card && card.label!==r.name && " · " + card.label}
+                  {next!==undefined && " · Напомнить "+shortDate(next-r.notice_days)}
                 </p>
               </div>
               <b>{money(r.amount_minor)}</b>

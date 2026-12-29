@@ -1,0 +1,117 @@
+.ds-overview {padding-bottom:32px;--lift:88px}
+.ds-overview .ds-ink-banner {--ds-tone:linear-gradient(180deg,var(--midnight) 0%,#10102e55 29%,#100e3273 79%,#0d0e37ae 100%),linear-gradient(90deg,#10102e77,transparent 65%);color:white;background-size:cover;background-position:center 73%;padding:clamp(34px,3vw,56px) 0 calc(var(--lift) + 18px);background-color:var(--midnight)}
+.ds-greet,.ds-head-buttons,.ds-stripe,.ds-stripe a,.ds-slip-head,.ds-pin,.ds-copy-id,.ds-add-slip,.ds-row-top,.ds-pick,.ds-pick button,.ds-mail-row,.ds-to-mail,.ds-info a {display:flex;align-items:center}
+.ds-greet,.ds-stripe,.ds-row-top,.ds-info a {justify-content:space-between;gap:14px}
+.ds-greet time {display:block;font-size:15px;line-height:1.2;font-weight:420;color:#efebff;margin-bottom:12px}
+.cabinet.ds-user .ds-overview .ds-greet h1 {font-weight:490;font-size:clamp(41px,4vw,65px);letter-spacing:-.049em;line-height:1}
+.ds-greet h1 em {font:italic 440 1.06em/1 var(--serif);color:var(--apricot);letter-spacing:-.038em;margin-left:.05em}
+.ds-head-buttons {gap:10px}
+.ds-head-buttons .ds-cta {font-size:15px;min-height:48px;gap:9px;padding-inline:22px}
+.ds-stripe {margin-top:clamp(35px,3.8vw,62px)}
+.ds-stripe a {min-height:34px;gap:7px;font-size:15px}
+.ds-stripe a:first-child {font-size:18px;font-weight:530;letter-spacing:-.023em}
+.ds-stripe a span {display:inline-flex;justify-content:center;align-items:center;min-width:24px;padding:0 6px;font-size:12px;font-weight:570;min-height:21px;border-radius:20px;background:#ffffff25}
+.ds-stripe a:hover {color:var(--apricot)}
+.ds-ink-banner :focus-visible {outline-color:var(--moon)}
+.ds-desk {position:relative;margin-top:calc(-1 * var(--lift))}
+.ds-favorites {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px}
+.ds-slip,.ds-add-slip,.ds-user .tile-grid:not(.as-list) .tw-tile {position:relative;isolation:isolate;border-radius:23px;background:var(--slip,#eeeafc);color:#24233b;box-shadow:inset 0 0 0 1px #2625490a;transition:box-shadow .25s,transform .28s}
+:is(.ds-user,.modal) [data-shade=peach] {--slip:#ffdfcd;--wires:#e87759}
+:is(.ds-user,.modal) [data-shade=blue] {--slip:#e0e1ff;--wires:#8175d5}
+:is(.ds-user,.modal) [data-shade=mint] {--slip:#d3ede4;--wires:#329d90}
+:is(.ds-user,.modal) [data-shade=blush] {--slip:#f7dcea;--wires:#cb719e}
+:is(.ds-user,.modal) [data-shade=sand] {--slip:#f4e9ce;--wires:#bb8942}
+:is(.ds-user,.modal) [data-shade=sky] {--slip:#dcecff;--wires:#5191ca}
+:is(.ds-user,.modal) [data-shade=lilac] {--slip:#ece1f9;--wires:#b374ce}
+.ds-wave {position:absolute;inset:0;width:100%;height:100%;border-radius:inherit;color:var(--wires);opacity:.37;pointer-events:none;z-index:-1;mask-image:linear-gradient(120deg,transparent 26%,#000 85%);transition:opacity .25s}
+.ds-slip:hover,.ds-user .tile-grid:not(.as-list) .tw-tile:hover {transform:translateY(-3px);box-shadow:0 8px 25px #21163213}
+.ds-slip:hover .ds-wave,.tw-tile:hover .ds-wave {opacity:.55}
+.ds-slip-main {display:flex;flex-direction:column;justify-content:space-between;gap:22px;width:100%;text-align:left;padding:22px 60px 24px 24px;border-radius:inherit;min-height:clamp(152px,11vw,182px)}
+.ds-slip-head {gap:13px;width:100%;min-width:0}
+.ds-slip-head>.service-logo {font-size:44px}
+.ds-slip-head>span:last-child {min-width:0;display:grid;gap:4px}
+.ds-slip-head b {font-weight:600;letter-spacing:-.027em;font-size:18px}
+.ds-slip-head small {font-size:13px;letter-spacing:-.012em;color:#545169}
+.ds-slip-line {display:block;width:100%;font-size:clamp(15px,1.22vw,19px);font-weight:510;letter-spacing:-.019em;line-height:1.45}
+.ds-pin,.ds-copy-id {position:absolute;right:15px;border-radius:50%;width:38px;height:38px;justify-content:center;transition:background .22s;color:#33324a}
+.ds-pin {top:14px}
+.ds-pin[aria-pressed=true] svg {fill:currentColor}
+.ds-copy-id {bottom:16px;background:#ffffff9a}
+.ds-copy-id:hover,.ds-pin:hover {background:#fff}
+.ds-add-slip {border:1px dashed #c3bed8;background:#fffcfa;justify-content:center;gap:10px;font-size:16px;font-weight:510;min-height:134px}
+.ds-add-slip:hover {border-color:var(--accent);color:var(--link-ink)}
+.ds-desk-body {margin:28px 0 22px;display:grid;grid-template-columns:minmax(0,1.75fr) minmax(314px,1fr);gap:20px;align-items:stretch}
+.ds-incoming,.ds-summary .tw-activity,.ds-info {background:#fff;border-radius:var(--tw-radius);box-shadow:0 1px 3px #21153206;border:1px solid #191a2d0b;min-width:0}
+.ds-incoming {display:flex;flex-direction:column;padding:23px 26px 14px}
+.ds-user .app-content .ds-row-top h2 {font-size:24px;letter-spacing:-.038em}
+.ds-pick {padding:3px;background:var(--paper);border-radius:33px;gap:2px}
+.ds-pick button {border-radius:100px;min-height:32px;gap:6px;padding:0 14px;font-size:13px;font-weight:520;color:var(--dim)}
+.ds-pick button[aria-pressed=true] {background:#fff;box-shadow:0 2px 6px #19162812,0 0 0 1px #191a2d09;color:var(--ink)}
+.ds-pick button span {color:var(--link-ink);font-weight:670}
+.ds-mail-list {margin:13px -10px 0;flex:1}
+.ds-mail-row {position:relative;gap:14px;border-bottom:1px solid var(--hair);padding:0 10px;line-height:1.25}
+.ds-mail-row:last-child {border-bottom:none}
+.ds-mail-row:hover {background:var(--surface);border-radius:12px;border-color:transparent}
+.ds-mail-row>button {flex:1;min-width:0;display:grid;grid-template-columns:auto clamp(108px,10.6vw,153px) minmax(0,1fr);align-items:center;gap:13px;min-height:71px;text-align:left;line-height:1.4;border-radius:7px}
+.ds-mail-row .service-logo {font-size:38px}
+.ds-mail-row .ds-from {color:var(--ink);font-size:15px;font-weight:550;letter-spacing:-.02em}
+.ds-mail-row .ds-from i {display:inline-block;width:7px;height:7px;background:var(--accent);border-radius:50%;vertical-align:middle;margin-left:7px}
+.ds-mail-row .ds-subject {color:var(--dim);font-size:14px;font-weight:420}
+.ds-mail-row.ds-new .ds-subject {color:var(--ink);font-weight:500}
+.ds-mail-row time {font-size:12px;color:var(--dim);min-width:44px;text-align:right;font-variant-numeric:tabular-nums}
+.ds-to-mail {gap:9px;justify-content:center;min-height:42px;border-top:1px solid var(--hair);color:var(--link-ink);font-size:14px;font-weight:550;padding-top:10px}
+.ds-to-mail:hover {color:var(--ink)}
+.ds-mail-row .mail-code {margin:0;display:flex;position:relative;align-items:center;line-height:1}
+.ds-mail-row .mail-code .code-line {padding:0 11px;height:35px;min-height:0;border-radius:12px;background:var(--selected);color:var(--link-ink);border:0;gap:8px;display:flex;align-items:center}
+.ds-mail-row .mail-code .code-line strong {font:600 14px/1 var(--sans);letter-spacing:.07em}
+.ds-mail-row .code-line svg {width:15px}
+.ds-mail-row .mail-code small {position:absolute;bottom:calc(100% + 3px);left:50%;translate:-50% 0;font-size:11px;width:max-content;max-width:145px;background:var(--ink);color:white;border-radius:10px;padding:8px;text-align:center;z-index:2}
+.ds-summary {display:grid;grid-template-rows:1fr auto;gap:16px}
+.ds-summary .tw-activity {padding:23px 25px 22px;min-height:238px}
+.ds-summary .tw-activity.folio-pay {display:grid;align-content:start;gap:0;min-width:0;grid-template-columns:minmax(0,1fr);padding-block:20px 14px}
+.ds-summary:has(.folio-pay) {grid-template-rows:auto auto;align-content:start}
+.ds-summary .tw-activity.folio-pay {min-height:0}
+.ds-user .app-content .folio-pay h2 {margin:0 0 7px;font-size:23px;line-height:1.22;letter-spacing:-.036em}
+.folio-pay h2 a,.folio-due,.folio-check-link {display:flex;align-items:center;gap:11px}
+.folio-pay h2 a {justify-content:space-between}
+.folio-pay h2 a svg {color:var(--dim)}
+.folio-due {min-height:60px;line-height:1.25;padding-block:9px;min-width:0}
+.folio-due+.folio-due {border-top:1px solid var(--hair)}
+.folio-due .service-logo {font-size:33px;flex-shrink:0}
+.folio-due b,.folio-due strong,.folio-due small {display:block}
+.folio-due b {font-weight:550;font-size:15px}
+.folio-due small {font-size:13px;margin-top:3px;color:var(--dim)}
+.folio-due strong {margin-left:auto;font-size:16px;font-weight:595;letter-spacing:-.025em;font-variant-numeric:tabular-nums;max-width:48%;overflow-wrap:anywhere}
+.folio-pay a:hover,.folio-check-link {color:var(--link-ink)}
+.folio-check-link {font-weight:550;font-size:13px;gap:3px;margin-top:6px;max-width:fit-content}
+.folio-check-link:hover {text-decoration:underline}
+.sample-value.vault-renewal {background:#fff3d4;color:#562f12;display:flex;justify-content:space-between}
+.sample-value.vault-renewal:hover {background:#ffebb9}
+@media(max-width:570px){.ds-summary .tw-activity.folio-pay {padding:16px 18px 10px}}
+.ds-summary .tw-count {margin-bottom:20px;gap:10px}
+.ds-summary .tw-count strong {font-weight:530;font-size:37px}
+.ds-summary .tw-period select {border-radius:25px}
+.ds-summary .tw-chart {min-height:112px}
+.ds-summary .tw-chart:before {background:none;border-bottom:0}
+.ds-summary .tw-bar i {border-radius:20px;width:min(22px,70%);background:var(--haze)}
+.ds-summary .tw-bar:nth-last-child(2) i {background:#b3abe4}
+.ds-summary .tw-bar:last-child i,.ds-summary .tw-bar:hover i,.ds-summary .tw-bar:focus-visible i {background:var(--accent)}
+.ds-info {display:grid;align-content:center;padding:0 25px}
+.ds-info a {min-height:86px;padding-block:12px}
+.ds-info a+a {border-top:1px solid var(--hair)}
+.ds-info a:first-child .logo {color:#6245ec;width:23px}
+.ds-info a:hover {color:var(--link-ink)}
+.ds-info a>svg:first-child {color:var(--positive)}
+.ds-info a>svg:last-child {color:var(--dim);margin-left:auto}
+.ds-info a b,.ds-info a small {display:block}
+.ds-info a b {font-size:15px;font-weight:570}
+.ds-info a small {margin-top:3px;font-size:13px;color:var(--dim)}
+.ds-user .tile-grid:not(.as-list) .tw-tile {border-color:transparent}
+.ds-user .tile-grid:not(.as-list) .tw-address {background:#fffcfabd;font-size:14px;font-weight:490;border-radius:13px}
+.ds-user .tile-grid:not(.as-list) .tw-tile-title strong {font-size:17px;font-weight:610}
+.ds-user .tile-grid:not(.as-list) .tw-on:not(.off) {color:#135d4d}
+.ds-user .tile-grid:not(.as-list) .tw-star {color:#6b6181}
+.ds-user .tile-grid:not(.as-list) .tw-star[aria-pressed=true] {color:var(--ink)}
+.ds-user .tile-grid:not(.as-list) .tw-star[aria-pressed=true] svg {fill:var(--ink)}
+.ds-user .tile-grid:not(.as-list) .tw-tile-copy,.ds-user .tile-grid:not(.as-list) .tw-more {color:var(--ink)}
+.ds-user .tile-grid:not(.as-list) .tw-tile button:not(.tw-tile-in):hover {background:#fffcfa}

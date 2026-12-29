@@ -1,13 +1,10 @@
 // Only the public interface is available offline. Account data stays on the server.
-const version = "twin-shell-v8-iris";
+const version = "twin-shell-v10-pult";
 const design = [
   "/iris/source-serif-4-latin-wght-normal.woff2",
   "/iris/source-serif-4-cyrillic-wght-normal.woff2",
   "/iris/onest-latin-wght-normal.woff2",
   "/iris/onest-cyrillic-wght-normal.woff2",
-  "/iris/hero.webp",
-  "/iris/life.webp",
-  "/iris/tech.webp",
 ];
 self.addEventListener("install", (event) => {
   event.waitUntil(

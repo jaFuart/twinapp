@@ -8,6 +8,8 @@ import {
   setCsrf,
   fetchSpace,
   localSpace,
+  demoSpace,
+  demoSession,
   mergeMessagePages,
   normalizeMessage,
   type Identity,
@@ -27,11 +29,12 @@ import { Appearance, useDesign } from "./iris/appearance";
 import { Cards, useOrganizer } from "./iris/cards";
 import { Mailbox, Compose, type MailSelection } from "./iris/mail";
 import { Renewals } from "./iris/renewals";
+import { Parking, ParkingGuest } from "./iris/parking";
 import { PasswordMonitor } from "./iris/security";
 import { Overview, Preview } from "./iris/overview";
 import { Cabinet } from "./iris/cabinet";
 import { SignIn, Profile, Info, Find } from "./iris/dialogs";
-import { Icon, Tool, draftSite } from "./iris/parts";
+import { Icon, draftSite } from "./iris/parts";
 import {
   isCards,
   isMail,
@@ -53,6 +56,10 @@ import "./iris/overlays.css";
 import "./style.css";
 import "./iris/integration.css";
 import "./iris/workspace.css";
+import "./iris/twin.css";
+import "./pult/workspace.css";
+import "./pult/pult.css";
+import "./iris/parking.css";
 
 type Session = {
   id: string;
@@ -91,6 +98,7 @@ function Dashboard() {
   const [account, setAccount] = useState<Space | null>(null);
   const [pending, setPending] = useState<{ deadline?: number; mfa: boolean } | null>(null);
   const [sandbox, setDemo] = useState(localSpace);
+  const [demoSite, setDemoSite] = useState(0);
   const [checking, wait] = useState(() => needsSession(view));
   const [failed, fail] = useState("");
   const [msg, notify] = useState("");
@@ -112,10 +120,10 @@ function Dashboard() {
   const inCabinet = view.kind === "app" || view.kind === "demo";
   const demo = view.kind === "demo" || offline;
   const space = demo || !account ? sandbox : account;
-  const organizer = useOrganizer(space, demo || !account, reload, notify);
+  const site = view.kind === "site";
+  const organizer = useOrganizer(site ? sandbox : space, site || demo || !account, reload, notify);
   const signInRequired = !offline && !account && (view.kind === "app" || isTokenAction(view));
   const active = inCabinet && !signInRequired;
-  const site = view.kind === "site";
   const path = site ? view.path : "";
   const signIn = view.kind === "auth" || signInRequired;
   const close = () => {
@@ -151,7 +159,19 @@ function Dashboard() {
   function go(p: Page, replace = false, kind: "app" | "demo" = demo ? "demo" : "app") {
     transition({ kind, page: p }, kind + "/" + p, replace);
   }
+  function restartDemo() {
+    if (!demo || !inCabinet) return;
+    organizer.resetDemo();
+    setDemo(demoSpace());
+    setDemoSite(0);
+    go("home", true, "demo");
+    notify("Демо начато заново");
+  }
   function login() {
+    if (offline) {
+      show({ kind: "about" });
+      return;
+    }
     transition({ kind: "auth", mode: "login" }, "login");
   }
   function begin(kind: "new" | "import", value = "") {
@@ -171,6 +191,7 @@ function Dashboard() {
     show({ kind });
   }
   function popup(name: Popup) {
+    if (name === "design" && !active) return;
     if (name === "new" || name === "import") begin(name);
     else if (["search", "compose", "account"].includes(name) && !active) go("cards");
     else show({ kind: name });
@@ -354,7 +375,7 @@ function Dashboard() {
   }, [checking, account, after]);
   useEffect(() => {
     try {
-      sessionStorage.setItem("ukrytie.demo.v1", JSON.stringify(sandbox));
+      sessionStorage.setItem(demoSession, JSON.stringify(sandbox));
     } catch {
       /* Optional demo persistence. */
     }
@@ -376,12 +397,13 @@ function Dashboard() {
         ? "login"
         : "app";
     document.body.dataset.mode = mode;
+    document.querySelector('meta[name="theme-color"]')?.setAttribute("content", site ? "#ffce36" : "#fbfaf8");
     document.title =
       (site
-        ? feature?.title || (path === "plans" ? "Тарифы" : "Приватность в интернете")
+        ? feature?.title || (path === "plans" ? "Тарифы" : "Все аккаунты. Один пульт.")
         : signIn
           ? "Доступ к аккаунту"
-          : pages[page]) + " — Твин";
+          : pages[page]) + (offline ? " — Твин · Демо" : " — Твин");
     window.scrollTo(0, 0);
     if (["gallery", "help", "stories", "steps"].includes(path))
       document.getElementById(path)?.scrollIntoView();
@@ -407,7 +429,7 @@ function Dashboard() {
           document.getElementById("search")?.focus();
         else popup("search");
       }
-      if (!e.ctrlKey && !e.metaKey && e.key.toLowerCase() === "d" && !signIn) popup("design");
+      if (active && !e.ctrlKey && !e.metaKey && e.key.toLowerCase() === "d") popup("design");
     }
     document.addEventListener("keydown", key);
     return () => document.removeEventListener("keydown", key);
@@ -496,6 +518,8 @@ function Dashboard() {
     selectMail({});
   }
   const pick = (c: Identity) => show({ kind: "contact", id: c.id });
+  const openSite = (c: Identity) =>
+    show({ kind: "contact", id: c.id, panel: demo ? "vault" : "mail" });
   function replaceMessage(message:Message) {
     setAccount(current=>current && current.userId===space.userId ?
       {...current,messages:current.messages.map(m=>m.id===message.id?message:m)} : current);
@@ -506,6 +530,19 @@ function Dashboard() {
   const needCheck = checking && privateRoute;
   const unavailable = !!failed && signInRequired;
   const siteKey = path.startsWith("feature/") || path === "plans" ? path : "home";
+  // Only demo routes can open the fictional records used on the landing page.
+  useEffect(() => {
+    if (view.kind !== "demo") return;
+    const target = location.hash.split("/")[2] || "";
+    const card = /^(vault|mail)-([0-9]+)$/.exec(target);
+    if (view.page === "cards" && card) {
+      const entry = sandbox.identities.find(c => c.id === "c" + card[2]);
+      if (entry) show({kind: "contact", id: entry.id, panel: card[1] === "vault" ? "vault" : "mail"});
+    } else if (view.page === "inbox" && /^intro-[0-9]+$/.test(target)) {
+      const message = sandbox.messages.find(m => m.id === "intro" + target.slice(6));
+      if (message) void letter(message);
+    }
+  }, [view]);
   function content() {
     if (needCheck || unavailable)
       return (
@@ -549,7 +586,14 @@ function Dashboard() {
           page={path}
           account={!!account}
           design={design}
-          create={(site) => (design.prefs.scan ? popup("sample") : begin("new", site))}
+          create={(site) => begin("new", site)}
+          accountDemo={{
+            space: sandbox,
+            update: setDemo,
+            current: demoSite,
+            select: setDemoSite,
+            inTrash: entry => organizer.get(entry).folder === "trash",
+          }}
         />
       );
     if (signIn) {
@@ -581,6 +625,9 @@ function Dashboard() {
         search={search}
         popup={popup}
         unread={unread}
+        quota={space.quota}
+        plan={space.subscription.name}
+        email={space.email}
         phoneLab={space.phoneLab}
       >
         {isCards(page) ? (
@@ -590,16 +637,18 @@ function Dashboard() {
             page={page}
             query={query}
             reset={() => filter("")}
-            open={pick}
+            open={openSite}
             copy={copy}
             create={() => begin("new")}
             importCsv={() => begin("import")}
             design={design}
             organizer={organizer}
           />
+        ) : page === "parking" && !demo ? (
+          <Parking key={account?.userId} />
         ) : page === "watch" && !demo ? (
           <PasswordMonitor space={space} openCard={c=>show({kind:"contact",id:c.id,panel:"vault"})}/>
-        ) : page === "pay" && !demo ? (
+        ) : page === "pay" ? (
           <Renewals actions={a}/>
         ) : isMail(page) || (!demo && (page==="sms" || page==="calls")) ? (
           <Mailbox
@@ -640,9 +689,11 @@ function Dashboard() {
           <Overview
             organizer={organizer}
             assessment={page === "scan"}
+            copy={copy}
+            masked={design.prefs.mask}
             space={space}
             demo={demo}
-            openCard={pick}
+            openCard={openSite}
             openLetter={letter}
             create={() => begin("new")}
           />
@@ -674,7 +725,7 @@ function Dashboard() {
     if (!active || needCheck) return null;
     switch (overlay.kind) {
       case "account":
-        return <Profile a={a} logout={logout} />;
+        return <Profile a={a} logout={logout} restartDemo={restartDemo} />;
       case "compose":
         return <Compose actions={a} select={letter} />;
       case "search":
@@ -704,14 +755,14 @@ function Dashboard() {
         );
       case "new":
         return (
-          <Modal title="Новая маска" onClose={close} key="new">
+          <Modal title="Добавить сайт" onClose={close} key="new">
             <CreateContact
               {...a}
               initial={draft}
               created={(id, generate, addFields) => {
                 filter("");
                 setDraft("");
-                show({ kind: "contact", id, panel: generate || addFields ? "vault" : "mail", generate, addFields });
+                show({ kind: "contact", id, panel: demo || generate || addFields ? "vault" : "mail", generate, addFields });
               }}
             />
           </Modal>
@@ -721,27 +772,27 @@ function Dashboard() {
           <Modal key="import" title="Импорт из Chrome" wide onClose={close}>
             {!demo ? (
               <ChromeImport onImported={reload} onClose={close} />
+            ) : offline ? (
+              <div className="form">
+                <p>В демо уже есть примеры карточек. Импорт CSV доступен при локальном запуске с сервером.</p>
+                <p>Не загружайте файлы с настоящими паролями в демонстрационные приложения.</p>
+                <a className="btn primary" href="#demo/cards">Посмотреть примеры</a>
+              </div>
             ) : (
               <div className="form">
                 <p>
                   Войдите в личный кабинет, чтобы выбрать CSV и увидеть, какие контакты будут
                   созданы.
                 </p>
-                {offline ? (
-                  <a className="btn primary" href="http://localhost:8080/#/contacts">
-                    Открыть локальный кабинет
-                  </a>
-                ) : (
-                  <button
-                    className="btn primary"
-                    onClick={() => {
-                      go("cards", false, "app");
-                      setAfter("import");
-                    }}
-                  >
-                    Войти в аккаунт
-                  </button>
-                )}
+                <button
+                  className="btn primary"
+                  onClick={() => {
+                    go("cards", false, "app");
+                    setAfter("import");
+                  }}
+                >
+                  Войти в аккаунт
+                </button>
               </div>
             )}
           </Modal>
@@ -752,7 +803,7 @@ function Dashboard() {
             <Modal
               key={selected.id}
               className="sheet"
-              title={"Маска " + selected.label}
+              title={"Карточка сайта · " + selected.label}
               onClose={close}
               custom
             >
@@ -765,7 +816,6 @@ function Dashboard() {
                 initialPanel={overlay.panel}
                 generate={overlay.generate}
                 addFields={overlay.addFields}
-                openLogin={login}
                 openSettings={() => go("settings")}
                 openMail={() => {
                   go("mail");
@@ -803,23 +853,18 @@ function Dashboard() {
       }}
     >
       {content()}
-      {!pending && !(view.kind === "auth" && view.token) && (
-        <Tool
-          name="Palette"
-          label="Оформление и функции"
-          size={23}
-          className="studio-button"
-          onClick={() => popup("design")}
-          aria-haspopup="dialog"
-        />
-      )}
       {modal()}
       {msg && <Toast text={msg} />}
     </div>
   );
 }
+const isParking = location.pathname.replace(/\/$/, "") === "/park";
 createRoot(document.getElementById("root")!).render(
-  location.pathname.replace(/\/$/, "") === "/admin" ? (
+  offline ? (
+    <Dashboard />
+  ) : isParking ? (
+    <ParkingGuest />
+  ) : location.pathname.replace(/\/$/, "") === "/admin" ? (
     <Admin />
   ) : new URLSearchParams(location.search).get("extension") === "connect" ? (
     <ExtensionConnect />
@@ -831,8 +876,8 @@ createRoot(document.getElementById("root")!).render(
 );
 if (
   "serviceWorker" in navigator &&
-  location.protocol !== "file:" &&
-  document.documentElement.dataset.preview !== "demo" &&
+  !isParking &&
+  !offline &&
   import.meta.env.PROD
 )
   navigator.serviceWorker.register("/sw.js").catch(() => {});

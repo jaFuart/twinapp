@@ -13,6 +13,8 @@ def data_url(path, media_type):
 
 def package(dist, destination):
     html = (dist / "index.html").read_text(encoding="utf-8")
+    if len(re.findall(r'<script\b', html)) != 1 or html.count('rel="stylesheet"') != 1:
+        raise ValueError("The offline build requires one script and one stylesheet")
     css_path = re.search(r'href="(/assets/[^"]+\.css)"', html)[1]
     js_path = re.search(r'src="(/assets/[^"]+\.js)"', html)[1]
     css = (dist / css_path.lstrip("/")).read_text(encoding="utf-8")
@@ -33,12 +35,19 @@ def package(dist, destination):
         html = html.replace("</head>", "<!--\n" + "\n\n".join(notices).replace("--", "—") + "\n-->\n</head>")
     # The standalone demo has one inlined entry point and no network access.
     fingerprint = base64.b64encode(hashlib.sha384(js.encode("utf-8")).digest()).decode("ascii")
-    offline = (f"default-src 'none'; script-src 'sha384-{fingerprint}'; img-src data:; font-src data:; "
+    offline = (f"default-src 'none'; connect-src 'none'; script-src 'sha384-{fingerprint}'; img-src data:; font-src data:; "
                "style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'")
-    html = re.sub(r'<meta http-equiv="Content-Security-Policy"[^>]+>', lambda _:
+    html, policies = re.subn(r'<meta http-equiv="Content-Security-Policy"[^>]+>', lambda _:
                   f'<meta http-equiv="Content-Security-Policy" content="{offline}" />', html)
     html = html.replace("</body>", f'<script type="module">{js}</script></body>')
-    destination.write_text(html, encoding="utf-8")
+    if policies != 1 or 'data-preview="demo"' not in html or '<script type="module">' not in html:
+        raise ValueError("Missing standalone demo marker or policy")
+    if re.search(r'<(?:script|link)\b[^>]*\b(?:src|href)="(?!data:)', html, re.I):
+        raise ValueError("The demo must not reference external scripts or styles")
+    if re.search(r'url\(\s*["\']?(?:https?:|/|\.\.?/)', css):
+        raise ValueError("The stylesheet still needs an external resource")
+    destination.parent.mkdir(exist_ok=True, parents=True)
+    destination.write_text(html, encoding="utf-8", newline="\n")
 
 
 if __name__ == "__main__":

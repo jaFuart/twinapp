@@ -1,3 +1,5 @@
+import { shade, Wave } from "./iris/Wave";
+import { examples } from "./pult/demo";
 import { useEffect, useState, useRef, type FormEvent } from "react";
 import { Mail, ShieldOff, Send, ShieldCheck, KeyRound, Phone, Share2 } from "lucide-react";
 import { IdentityCredentials } from "./vault";
@@ -18,6 +20,7 @@ import { Toggle, Status } from "./ui";
 import { categories, Icon, ServiceLogo, Tool, draftSite } from "./iris/parts";
 import type { Organizer } from "./iris/cards";
 import type { CardPanel } from "./iris/navigation";
+import { ExampleFields } from "./iris/examples";
 import { CodeButton } from "./iris/code";
 export type Actions = {
   space: Space;
@@ -101,7 +104,7 @@ export function CreateContact({
         id = result.id;
         await reload();
       }
-      notify(demo ? "Тестовая маска создана" : "Маска создана");
+      notify(demo ? "Карточка сайта добавлена" : "Маска создана");
       created(id, generate, addFields);
     } catch (e) {
       setErr((e as Error).message);
@@ -110,8 +113,8 @@ export function CreateContact({
     }
   }
   return (
-    <form className="form" onSubmit={submit}>
-      <p className="dlg-desc">Для какого сайта создать адрес{demo ? "" : " и пароль"}?</p>
+    <form className="form ds-create-mask" onSubmit={submit}>
+      <p className="dlg-desc">{demo?"В карточке будут отдельный адрес и пример пароля.":<>Для какого сайта создать адрес{demo ? "" : " и пароль"}?</>}</p>
       {space.forwarding.inbound_paused ? (
         <p className="notice">
           Адрес можно создать сейчас. Пока приём почты отключён, не используйте его для
@@ -124,7 +127,7 @@ export function CreateContact({
           autoFocus
           required
           maxLength={80}
-          placeholder="Например, покупки"
+          placeholder="Например, книжный магазин"
           value={label}
           onChange={(e) => setLabel(e.target.value)}
         />
@@ -143,6 +146,7 @@ export function CreateContact({
           <button
             type="button"
             className="example-site"
+            aria-pressed={label===name&&site===draftSite(name).site}
             key={name}
             onClick={() => {
               const preset = draftSite(name);
@@ -150,7 +154,7 @@ export function CreateContact({
               setSite(preset.site);
             }}
           >
-            {name}
+            <ServiceLogo name={name}/>{name}
           </button>
         ))}
       </div>
@@ -158,7 +162,7 @@ export function CreateContact({
         Заметка <small>необязательно</small>
         <textarea
           maxLength={500}
-          placeholder="Для чего нужен этот контакт?"
+          placeholder="Например, семейная подписка"
           value={note}
           onChange={(e) => setNote(e.target.value)}
         />
@@ -179,14 +183,14 @@ export function CreateContact({
           Добавить защищённую заметку после создания
         </label>
       )}
-      {demo && <p className="notice">В деморежиме адрес существует только в этой вкладке.</p>}
+      {demo && <p className="notice">Карточка останется в этой вкладке. Используйте вымышленные данные.</p>}
       {err && (
         <p className="error" role="alert">
           {err}
         </p>
       )}
       <button className="btn primary" disabled={busy}>
-        {busy ? "Создаём…" : "Создать маску"}
+        {busy ? "Создаём…" : demo?"Создать карточку":"Создать маску"}
       </button>
     </form>
   );
@@ -196,7 +200,6 @@ export function ContactDetails({
   copy,
   openMail,
   openSettings,
-  openLogin,
   initialPanel = "mail",
   organizer,
   openLetter,
@@ -208,7 +211,6 @@ export function ContactDetails({
   copy: (s: string) => void;
   openMail: () => void;
   openSettings: () => void;
-  openLogin: () => void;
   initialPanel?: CardPanel;
   organizer: Organizer;
   openLetter: (message: Message) => void;
@@ -606,7 +608,8 @@ export function ContactDetails({
       ) : (
         <>
           <div className="sheet-box">
-            <div className="identity-title">
+            <div className="identity-title ds-slip-id" data-shade={shade(c)}>
+              <Wave index={c.label.length%4}/>
               <ServiceLogo contact={c} />
               <div className="grow">
                 <h2>{c.label}</h2>
@@ -618,7 +621,7 @@ export function ContactDetails({
                       "Скрыта в этом браузере"
                     )
                   ) : a.demo ? (
-                    "Демо · в этой вкладке"
+                    c.email_alias.state==="active"?"Маска активна · Демо":"Маска отключена · Демо"
                   ) : (
                     <Status state={c.email_alias.state} />
                   )}
@@ -723,40 +726,11 @@ export function ContactDetails({
           </div>
           {panel !== "mail" ? (
             <div className="sheet-box">
-              {a.demo ? (
-                <div className="contact-signin">
-                  <h3>
-                    {
-                      {
-                        vault: "Данные для входа",
-                        phone: "Учебный телефон",
-                        share: "Ссылка на контакт",
-                      }[panel]
-                    }
-                  </h3>
-                  <p>
-                    {
-                      {
-                        vault:
-                          "Войдите в кабинет и выберите свой контакт, чтобы сохранить логин, пароль и ключ для одноразовых кодов.",
-                        phone:
-                          "В своём контакте вы сможете получить учебный номер, обменяться SMS и принять пробный звонок.",
-                        share:
-                          "Войдите в кабинет, чтобы передать выбранные поля своего контакта по временной ссылке.",
-                      }[panel]
-                    }
-                  </p>
-                  {location.protocol === "file:" ? (
-                    <a className="btn primary" href="http://localhost:8080/#/contacts">
-                      Открыть локальный кабинет
-                    </a>
-                  ) : (
-                    <button className="btn primary" onClick={openLogin}>
-                      Войти в аккаунт
-                    </button>
-                  )}
-                </div>
-              ) : panel === "vault" ? (
+              {a.demo ? <ExampleFields key={panel} card={c} panel={panel} copy={copy}
+                row={a.space.reminders?.find(row=>row.identity_id===c.id&&row.active)}
+                changePassword={examples.some(item=>"c"+item.id===c.id)?()=>a.setDemo(prev=>({
+                  ...prev,identities:prev.identities.map(item=>item.id===c.id?{...item,sampleRevision:(item.sampleRevision||0)+1}:item)
+                })):undefined}/> : panel === "vault" ? (
                 <IdentityCredentials
                   cardVersion={c.version}
                   alias={c.email_alias.address}

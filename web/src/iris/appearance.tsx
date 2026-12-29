@@ -4,12 +4,12 @@ import { Icon, Switch, Tool, type SymbolName } from "./parts";
 import { features, extras, isIdea } from "./content";
 
 const palettes = {
-  iris: { name: "Ирис", color: "#6748d2", paper: "#faf9f6", ink: "#19152a" },
+  iris: { name: "Фиолетовый", color: "#6245ec", paper: "#fbfaf8", ink: "#1b1921" },
   lilac: { name: "Сирень", color: "#7950b4", paper: "#fbf8fd", ink: "#24152f" },
   pine: { name: "Хвоя", color: "#067963", paper: "#f4faf6", ink: "#092621" },
   blue: { name: "Кобальт", color: "#265ce7", paper: "#f7f9ff", ink: "#0c1a35" },
 };
-const keys: string[] = features.map((f) => f.key);
+const keys: string[] = ["password", "pay", "alias", "monitor", "inbox", "extension", "safe", "import", "phone"];
 type Options = {
   theme: keyof typeof palettes;
   accent: string;
@@ -84,7 +84,7 @@ export function useDesign() {
         );
       }, 0);
     root.style.setProperty("--accent", accent);
-    root.style.setProperty("--on-accent", contrast > 0.2 ? "#19152a" : "#fff");
+    root.style.setProperty("--on-accent", contrast > 0.2 ? "#191a2d" : "#fff");
     root.style.setProperty(
       "--link-ink",
       contrast > 0.2 ? "color-mix(in srgb,var(--accent),var(--ink) 60%)" : "var(--accent)",
@@ -233,11 +233,16 @@ export function Appearance({ design, close }: { design: Design; close: () => voi
           <h3 className="studio-heading">Первый экран</h3>
           <div className="picks">
             <button aria-pressed={!prefs.scan} onClick={() => set({ scan: false })}>
-              Создать маску
+              Добавить сайт
             </button>
             <button aria-pressed={prefs.scan} onClick={() => set({ scan: true })}>
               Пример проверки
             </button>
+          </div>
+          <h3 className="studio-heading">Кабинет</h3>
+          <div className="option-box">
+            <div className="between">Все функции<Switch value={prefs.advanced} label="Все функции" toggle={()=>set({advanced:!prefs.advanced})}/></div>
+            <div className="between">Скрывать адреса в списках<Switch value={prefs.mask} label="Скрывать адреса в списках" toggle={()=>set({mask:!prefs.mask})}/></div>
           </div>
           <h3 className="studio-heading">Функции</h3>
           <div className="picks">

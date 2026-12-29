@@ -431,30 +431,51 @@ dialog::backdrop {
 }
 .platform {
   display: grid;
-  place-items: center;
+  place-items: start center;
+  height: clamp(185px, 60vw, 235px);
   position: relative;
   overflow: hidden;
-  border-radius: 17px;
-  aspect-ratio: 1.8;
+  border-radius: 18px;
+  background: linear-gradient(135deg,#ffe265,#ffca2d);
 }
-.platform .pic {
-  background-size: 201% auto;
-  background-position: 0 19%;
+.pc-phone {
+  margin-top: 21px;
+  width: min(80%, 248px);
+  background: #fbfaf8;
+  border: 6px solid #222127;
+  border-radius: 28px;
+  padding: 17px 13px 22px;
+  box-shadow: 2px 3px 0 #848278, 7px 18px 22px #56380459;
+  transform: rotate(-6deg);
 }
-.platform .app-shot {
-  width: 32.7%;
-  height: 100%;
-  position: absolute;
-  inset: 0 auto auto 34.3%;
-  background: white;
-  container-type: inline-size;
-  padding: 6% 2.4%;
+.pc-phone .brand {
+  font-size: 19px;
 }
-.platform .app-shot .phone-status {
-  display: none;
+.pc-phone strong {
+  display: block;
+  margin-block: 15px 9px;
+  letter-spacing: -.032em;
 }
-.platform .app-shot .phone-bar {
-  margin-top: 0;
+.pc-phone-row {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  margin-top: 7px;
+  padding: 8px;
+  font-size: 13px;
+  font-weight: 550;
+  background: #eee8ff;
+  color: #242135;
+  border-radius: 13px;
+}
+.pc-phone-row:nth-child(even) {
+  background: #ffeda6;
+}
+.pc-phone-row .service-logo {
+  font-size: 26px;
+}
+.pc-phone-row > svg {
+  margin-left: auto;
 }
 .account-list .row {
   padding: 15px 6px;

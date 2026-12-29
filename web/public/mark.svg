@@ -1,14 +1,1 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64">
-  <defs>
-    <linearGradient id="twin" x1="0" y1="0" x2="0.88" y2="1">
-      <stop stop-color="#9174ed"/>
-      <stop offset=".55" stop-color="#6748d2"/>
-      <stop offset="1" stop-color="#5636af"/>
-    </linearGradient>
-  </defs>
-  <rect width="64" height="64" rx="17" fill="url(#twin)"/>
-  <g transform="translate(6 6)" fill="none" stroke-width="5">
-    <rect x="7" y="12" width="24" height="28" rx="10" stroke="#cfc4ff"/>
-    <rect x="21" y="12" width="24" height="28" rx="10" stroke="#fff"/>
-  </g>
-</svg>
+<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 64 64" color="#6245ec"><g transform="translate(0 11)"><path fill="currentColor" d="M4 13C4 6 9 2 17 2H47C55 2 60 6 60 13V20C60 32 53 40 44 40C38 40 36 36 32 36C28 36 26 40 20 40C11 40 4 32 4 20Z"/><g fill="#fff"><rect x="19" y="12" width="7" height="15" rx="3.5"/><rect x="38" y="12" width="7" height="15" rx="3.5"/></g></g></svg>

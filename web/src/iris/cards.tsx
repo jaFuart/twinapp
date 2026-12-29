@@ -1,14 +1,18 @@
+import { shade, Wave } from "../iris/Wave";
+import { Star, Plus, Copy, LayoutGrid, List, Ellipsis } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { api, type Identity, type Space } from "../data";
-import { categories, categoryOf, Icon, ServiceLogo, Tool, type SymbolName } from "./parts";
+import { categories, categoryOf, Icon, ServiceLogo, type SymbolName } from "./parts";
 import { pages, type Page } from "./navigation";
 import type { Design } from "./appearance";
 
 type Meta = { star?: boolean; folder?: "ignored" | "trash" | "active"; category?: string };
 type Store = Record<string, Meta>;
+const demoSlot = "twin.organizer.v1.demo";
 function read(slot: string): Store {
   try {
-    const raw = JSON.parse(localStorage.getItem(slot) || "{}");
+    const storage = slot === demoSlot ? sessionStorage : localStorage;
+    const raw = JSON.parse(storage.getItem(slot) || "{}");
     if (!raw || typeof raw !== "object") return {};
     const entries: Store = {};
     for (const [id, v] of Object.entries(raw)) {
@@ -27,7 +31,7 @@ function read(slot: string): Store {
 }
 // Old browser preferences are migrated once. Real accounts use server revisions thereafter.
 export function useOrganizer(space: Space, demo: boolean, reload: () => Promise<void>, notify: (message: string) => void) {
-  const slot = "twin.organizer.v1." + (demo ? "demo" : space.userId || "");
+  const slot = demo ? demoSlot : "twin.organizer.v1." + (space.userId || "");
   const [cache, setCache] = useState(() => ({ slot, items: read(slot) }));
   const items = cache.slot === slot ? cache.items : read(slot);
   const pending = useRef(new Map<string, Promise<number | null>>());
@@ -38,10 +42,7 @@ export function useOrganizer(space: Space, demo: boolean, reload: () => Promise<
   useEffect(() => {
     const sync = () => setCache({slot, items: read(slot)});
     sync();
-    if (demo) {
-      window.addEventListener("storage", sync);
-      return () => window.removeEventListener("storage", sync);
-    }
+    if (demo) return;
     const legacy = read(slot);
     const candidates = space.identities.filter(c => legacy[c.id] && c.organizer?.version === 0);
     if (!candidates.length) return;
@@ -64,7 +65,7 @@ export function useOrganizer(space: Space, demo: boolean, reload: () => Promise<
     const m = !demo && c.organizer?.version ? c.organizer : items[c.id];
     return {
       category: m?.category || categoryOf(c),
-      star: m?.star ?? (demo && ["c0", "c2", "c5"].includes(c.id)),
+      star: m?.star ?? (demo && ["c4", "c0", "c11"].includes(c.id)),
       folder: m?.folder || "active",
     };
   }
@@ -72,7 +73,7 @@ export function useOrganizer(space: Space, demo: boolean, reload: () => Promise<
     if (demo) {
       const next = { ...items, [c.id]: { ...items[c.id], ...patch } };
       setCache({ slot, items: next });
-      try { localStorage.setItem(slot, JSON.stringify(next)); } catch { /* Optional preview persistence. */ }
+      try { sessionStorage.setItem(slot, JSON.stringify(next)); } catch { /* Optional preview persistence. */ }
       return true;
     }
     // Serialize edits made in one tab. A conflict with another device cancels the queued edits.
@@ -103,7 +104,12 @@ export function useOrganizer(space: Space, demo: boolean, reload: () => Promise<
       }
     }
   }
-  return { get, change, saving };
+  function resetDemo() {
+    if (!demo) return;
+    setCache({ slot, items: {} });
+    try { sessionStorage.removeItem(slot); } catch { /* In-memory mode. */ }
+  }
+  return { get, change, saving, resetDemo };
 }
 export type Organizer = ReturnType<typeof useOrganizer>;
 type CardsProps = {
@@ -169,11 +175,6 @@ export function Cards({
   });
   if (order === "abc") list.sort((a, b) => a.label.localeCompare(b.label, "ru"));
   if (order === "fav") list.sort((a, b) => Number(get(b).star) - Number(get(a).star));
-  const labels: Record<string, string> = {
-    recent: "Недавние",
-    abc: "По имени",
-    fav: "Сначала избранное",
-  };
   const filtered = !!(q || category || state !== "all");
   const [symbol, title, info] = headings[page]!;
   useEffect(() => {
@@ -182,65 +183,36 @@ export function Cards({
   }, [page]);
   return (
     <div className="cards-page">
-      <div className="card-toolbar between">
-        <h1>
-          {page === "cards" ? (
-            <>
-              <Icon
-                name={
-                  q
-                    ? "Search"
-                    : order === "abc"
-                      ? "ArrowUpDown"
-                      : order === "fav"
-                        ? "Bookmark"
-                        : "History"
-                }
-                size={17}
-              />{" "}
-              {q ? "Результаты" : labels[order]}
-            </>
-          ) : (
-            <>
-              <Icon name={symbol} /> {pages[page]}
-            </>
-          )}
-        </h1>
-        <div className="row">
-          <label className="opt-select">
-            <Icon name="ListFilter" size={16} />
-            <select
-              aria-label="Категория"
-              value={category}
-              onChange={(e) => choose(e.target.value)}
-            >
-              <option value="">Все категории</option>
-              {categories.map((k) => (
-                <option key={k}>{k}</option>
-              ))}
-            </select>
-            <Icon name="ChevronDown" size={13} />
-          </label>
-          <label className="opt-select order-select">
-            <Icon name="ArrowUpDown" size={16} />
-            <select
-              aria-label="Сортировка"
-              value={order}
-              onChange={(e) => sort(e.target.value)}
-            >
-              <option value="recent">Недавние</option>
-              <option value="abc">По имени</option>
-              <option value="fav">Избранное</option>
-            </select>
-          </label>
-          <Tool
-            name={asList ? "Grid2X2" : "List"}
-            label={asList ? "Показать сеткой" : "Показать списком"}
-            className="app-small round"
-            onClick={() => design.set({ asList: !asList })}
-          />
+      <div className="tw-page-title">
+        <h1>{q?"Результаты поиска":pages[page]} <span className="tw-result">{list.length}</span></h1>
+        <div className="tw-card-actions">
+          <button onClick={importCsv} title="Импорт CSV" aria-label="Импорт CSV" className="app-btn"><Icon name="FileSpreadsheet" size={17}/>Импорт CSV</button>
+          <button onClick={create} className="app-btn dark tw-create"><Plus size={19}/>Добавить сайт</button>
         </div>
       </div>
+      <div className="tw-filter">
+        <label className="tw-select"><Icon name="ListFilter" size={16}/>
+          <select aria-label="Категория" value={category} onChange={(e)=>choose(e.target.value)}>
+            <option value="">Все категории</option>
+            {categories.map(k=><option key={k}>{k}</option>)}
+          </select><Icon name="ChevronDown" size={14}/>
+        </label>
+        <label className="tw-select tw-status">
+          <select aria-label="Состояние контакта" value={state} onChange={e=>filter(e.target.value)}>
+            <option value="all">Все состояния</option><option value="active">Активные</option><option value="disabled">Отключённые</option>
+          </select><Icon name="ChevronDown" size={14}/>
+        </label>
+        <label className="tw-select tw-sort"><Icon name="ArrowUpDown" size={16}/>
+          <select aria-label="Сортировка" value={order} onChange={e=>sort(e.target.value)}>
+            <option value="recent">Недавние</option><option value="abc">По имени</option><option value="fav">Избранное</option>
+          </select><Icon name="ChevronDown" size={14}/>
+        </label>
+        <div className="tw-view">
+          <button aria-pressed={!asList} onClick={()=>design.set({asList:false})} aria-label="Показать сеткой" title="Сетка"><LayoutGrid size={18}/></button>
+          <button aria-pressed={asList} onClick={()=>design.set({asList:true})} aria-label="Показать списком" title="Список"><List size={19}/></button>
+        </div>
+      </div>
+      {filtered && <div className="tw-filtered">{q&&<span>По запросу «{query}»</span>}<button onClick={()=>{choose("");filter("all");reset()}}><Icon name="X" size={15}/>Сбросить фильтры</button></div>}
       {space.forwarding.inbound_paused && (
         <div className="mail-status" role="status">
           <Icon name="MailWarning" size={16} />
@@ -259,59 +231,29 @@ export function Cards({
       <div id="tiles">
         {list.length ? (
           <div className={"tile-grid " + (asList ? "as-list" : "")}>
-            {list.map((c) => {
+            {list.map((c,index) => {
               const meta = get(c);
               return (
-                <article className="identity" key={c.id}>
-                  <button
-                    className="tile-open"
-                    onClick={() => open(c)}
-                    aria-label={"Открыть контакт " + c.label}
-                  >
-                    <ServiceLogo contact={c} />
-                    <div className="tile-info">
-                      <strong className="ell" title={c.label}>
-                        {c.label}
-                      </strong>
-                      <small className="ell" title={mask ? undefined : c.email_alias.address}>
-                        {mask ? "••••@••••" : c.email_alias.address}
-                      </small>
-                      {design.prefs.advanced && (
-                        <small className="ell">
-                          {c.email_alias.state !== "active"
-                            ? "Приём отключён"
-                            : demo && c.demoPhone && !mask
-                              ? c.demoPhone
-                              : c.login_origin || c.site_host || meta.category}
-                        </small>
-                      )}
-                    </div>
+                <article className="tw-tile" data-shade={asList?undefined:shade(c)} key={c.id}>
+                  {!asList&&<Wave index={index}/>}
+                  <button className="tw-tile-in" onClick={()=>open(c)} aria-label={"Открыть контакт "+c.label}>
+                    <ServiceLogo contact={c}/>
+                    <span className="tw-tile-title">
+                      <strong className="ell" title={c.label}>{c.label}</strong>
+                      <small className="ell">{meta.category}</small>
+                    </span>
+                    <span className="tw-address ell" title={mask?undefined:c.email_alias.address}>
+                      {mask?"••••@••••":c.email_alias.address}
+                    </span>
+                    <span className={"tw-on "+(c.email_alias.state!=="active"?"off":"")}>
+                      {c.email_alias.state==="active"?"Активна":"Отключена"}
+                    </span>
                   </button>
-                  {meta.folder === "active" && (
-                    <Tool
-                      name={meta.star ? "BookmarkCheck" : "Bookmark"}
-                      label={meta.star ? "Убрать из избранного" : "В избранное"}
-                      aria-pressed={meta.star}
-                      disabled={organizer.saving(c)}
-                      onClick={() => change(c, { star: !meta.star })}
-                      className={"tile-star round " + (meta.star ? "saved" : "")}
-                      size={16}
-                    />
-                  )}
-                  <div className="tile-tools">
-                    <Tool
-                      name="Copy"
-                      label={"Скопировать адрес " + c.label}
-                      size={15}
-                      onClick={() => copy(c.email_alias.address)}
-                    />
-                    <Tool
-                      name="Ellipsis"
-                      label={"Подробности · " + c.label}
-                      size={16}
-                      onClick={() => open(c)}
-                    />
-                  </div>
+                  {meta.folder==="active" && <button className="tw-star" aria-label={meta.star?"Убрать из избранного":"В избранное"}
+                    aria-pressed={!!meta.star} title={meta.star?"Убрать из избранного":"В избранное"} disabled={organizer.saving(c)}
+                    onClick={()=>change(c,{star:!meta.star})}><Star size={18}/></button>}
+                  <button className="tw-tile-copy" onClick={()=>copy(c.email_alias.address)} title="Скопировать адрес" aria-label={"Скопировать адрес "+c.label}><Copy size={16}/></button>
+                  <button className="tw-more" title="Открыть карточку" onClick={()=>open(c)} aria-label={"Подробности · "+c.label}><Ellipsis size={19}/></button>
                 </article>
               );
             })}
@@ -336,11 +278,11 @@ export function Cards({
               </button>
             ) : page === "cards" ? (
               <button className="app-btn dark" onClick={create}>
-                Новая маска
+                Добавить сайт
               </button>
             ) : (
               <a className="app-btn dark" href={demo ? "#demo/cards" : "#app/cards"}>
-                Все маски
+                Все сайты
               </a>
             )}
           </div>
@@ -351,21 +293,6 @@ export function Cards({
           <a href={demo ? "#demo/plans" : "#app/plans"}>
             Тариф {space.subscription.name} · {space.quota.used} из {space.quota.limit} адресов
           </a>
-          <div className="row wrap">
-            <select
-              aria-label="Состояние контакта"
-              value={state}
-              onChange={(e) => filter(e.target.value)}
-            >
-              <option value="all">Все состояния</option>
-              <option value="active">Активные</option>
-              <option value="disabled">Отключённые</option>
-            </select>
-            <button onClick={importCsv} className="chip-btn">
-              <Icon name="FileSpreadsheet" size={15} />
-              Импорт CSV
-            </button>
-          </div>
         </div>
       )}
     </div>
