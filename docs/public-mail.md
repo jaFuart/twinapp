@@ -10,7 +10,7 @@
 
 ```sh
 sudo python3 infra/public/configure.py --directory /etc/twinapp \
-  --web-host twinapp.ru --alias-domain twinapp.ru --mx-host mx.twinapp.ru --receive-only
+  --web-host mail.example.org --alias-domain mail.example.org --mx-host mx.mail.example.org --receive-only
 ```
 
 Подготовьте TLS и базы антивируса, как указано ниже. Для закрытой проверки добавьте последним файлом Compose `-f infra/public/loopback.yaml`. В этом режиме HTTPS и SMTP слушают только на `127.0.0.1` на портах 8443 и 2525. Включайте публичные порты после проверки DNS и установки доверенных сертификатов.
