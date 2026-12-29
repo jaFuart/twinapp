@@ -57,6 +57,11 @@
       "license": "MIT"
     },
     {
+      "name": "google-auth",
+      "version": "2.63.7",
+      "license": "Apache 2.0"
+    },
+    {
       "name": "greenlet",
       "version": "3.5.1",
       "license": "MIT AND PSF-2.0"
@@ -92,6 +97,16 @@
       "license": "LGPL-3.0-only"
     },
     {
+      "name": "pyasn1",
+      "version": "0.6.5",
+      "license": "BSD-2-Clause"
+    },
+    {
+      "name": "pyasn1-modules",
+      "version": "0.4.2",
+      "license": "BSD"
+    },
+    {
       "name": "pycparser",
       "version": "3.0",
       "license": "BSD-3-Clause"
@@ -105,6 +120,11 @@
       "name": "pydantic_core",
       "version": "2.46.4",
       "license": "MIT"
+    },
+    {
+      "name": "qrcode",
+      "version": "8.2",
+      "license": "BSD"
     },
     {
       "name": "SQLAlchemy",

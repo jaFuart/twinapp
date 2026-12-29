@@ -15,6 +15,11 @@ def secret(name):
 
 def main():
     owner = pwd.getpwnam("ukrytie")
+    if sys.argv[1:] == ["python", "-m", "app.parking_push"]:
+        # Only the push process gets the read-only, root-owned service credential.
+        fd = os.open("/run/secrets/parking_fcm", os.O_RDONLY | os.O_NOFOLLOW)
+        os.set_inheritable(fd, True)
+        os.environ["UKRYTIE_FCM_FD"] = str(fd)
     os.environ["UKRYTIE_MASTER_KEY"] = secret("master_key")
     os.environ["UKRYTIE_DATABASE_URL"] = "postgresql+psycopg://ukrytie:" + quote(secret("db_application"), safe="") + "@db:5432/ukrytie"
     if os.environ.get("UKRYTIE_SMTP_PROVIDER_APPROVED") != "1":

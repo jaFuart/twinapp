@@ -45,6 +45,65 @@ class Device(Base):
     autofill_login_at: Mapped[int | None] = mapped_column()
 
 
+class MobileLogin(Base):
+    """Public verification key for explicitly remembered Android devices."""
+    __tablename__ = "mobile_logins"
+    device_id: Mapped[str] = mapped_column(ForeignKey("sessions.id", ondelete="CASCADE"), primary_key=True)
+    credential_id: Mapped[str] = mapped_column(String(43), unique=True)
+    public_key: Mapped[str] = mapped_column(String(180))
+    expires_at: Mapped[int] = mapped_column(index=True)
+    pending_digest: Mapped[str | None] = mapped_column(String(64))
+    pending_until: Mapped[int | None] = mapped_column()
+
+
+class ParkingCard(Base):
+    __tablename__ = "parking_cards"
+    user_id: Mapped[str] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), primary_key=True)
+    code_digest: Mapped[str] = mapped_column(String(64), unique=True)
+    code: Mapped[str] = mapped_column(Text)
+    version: Mapped[int] = mapped_column(default=1)
+    live: Mapped[bool] = mapped_column(default=True)
+
+
+class ParkingSignal(Base):
+    __tablename__ = "parking_signals"
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=uid)
+    user_id: Mapped[str] = mapped_column(ForeignKey("parking_cards.user_id", ondelete="CASCADE"), index=True)
+    guest_digest: Mapped[str] = mapped_column(String(64), unique=True)
+    reason: Mapped[str] = mapped_column(String(12))
+    answer: Mapped[int | None]
+    closed: Mapped[bool] = mapped_column(default=False)
+    created_at: Mapped[int] = mapped_column()
+    expires_at: Mapped[int] = mapped_column(index=True)
+
+
+class ParkingGrant(Base):
+    """A device can outlive its login only for parking, until expiry or revocation."""
+    __tablename__ = "parking_grants"
+    device_id: Mapped[str] = mapped_column(ForeignKey("sessions.id", ondelete="CASCADE"), primary_key=True)
+    token_digest: Mapped[str] = mapped_column(String(64), unique=True)
+    expires_at: Mapped[int | None] = mapped_column(index=True)
+    push_digest: Mapped[str | None] = mapped_column(String(64), unique=True, index=True)
+    push_token: Mapped[str | None] = mapped_column(Text)
+    push_project: Mapped[str | None] = mapped_column(String(64))
+
+
+class ParkingPush(Base):
+    """One wake-up per registered device and signal. No message content is copied."""
+    __tablename__ = "parking_push"
+    device_id: Mapped[str] = mapped_column(ForeignKey("parking_grants.device_id", ondelete="CASCADE"), primary_key=True)
+    signal_id: Mapped[str] = mapped_column(ForeignKey("parking_signals.id", ondelete="CASCADE"),
+                                           primary_key=True, index=True)
+    due_at: Mapped[int] = mapped_column(index=True)
+    attempts: Mapped[int] = mapped_column(default=0)
+
+
+class ParkingPushHealth(Base):
+    __tablename__ = "parking_push_health"
+    project: Mapped[str] = mapped_column(String(64), primary_key=True)
+    last_seen_at: Mapped[int] = mapped_column()
+
+
 class Challenge(Base):
     __tablename__ = "challenges"
     id: Mapped[str] = mapped_column(String(64), primary_key=True)

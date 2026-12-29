@@ -21,7 +21,8 @@ from .core import (
 )
 from .db import get_db
 from .mail_templates import LINK_MINUTES, notice_payload
-from .models import Challenge, Delivery, Device, ExtensionAccess, ExtensionPairing, RateWindow, Recovery, User
+from . import android_login
+from .models import Challenge, Delivery, Device, ExtensionAccess, ExtensionPairing, MobileLogin, ParkingGrant, RateWindow, Recovery, User
 
 
 router = APIRouter()
@@ -38,6 +39,19 @@ class Input(BaseModel):
 class Login(Input):
     email: str = Field(max_length=320)
     password: str = Field(min_length=1, max_length=1024)
+
+
+class PasswordLogin(Login):
+    android_key: str | None = Field(default=None, pattern=r"^[a-zA-Z0-9_-]{80,180}$", max_length=180, repr=False)
+
+
+class DeviceLogin(Input):
+    credential: str = Field(pattern=r"^[a-zA-Z0-9_-]{43}$", max_length=43, repr=False)
+
+
+class DeviceProof(DeviceLogin):
+    challenge: str = Field(pattern=r"^[a-zA-Z0-9_-]{43}$", max_length=43, repr=False)
+    signature: str = Field(pattern=r"^[a-zA-Z0-9_-]{12,128}$", max_length=128, repr=False)
 
 
 class Registration(Login):
@@ -204,6 +218,7 @@ def locked_session(request, user, db):
     stamp = now()
     device = db.scalar(select(Device).where(
         Device.id == request.state.session.id, Device.user_id == owner.id,
+        Device.token_digest == digest("session:" + request.cookies.get(COOKIE, "")),
         Device.created_at > stamp - SESSION_LIFETIME, Device.last_seen_at > stamp - SESSION_IDLE_TTL,
     ).with_for_update().execution_options(populate_existing=True))
     if not device:
@@ -218,8 +233,7 @@ def stepped_user(request: Request, user: User = Depends(current_user)) -> User:
     return user
 
 
-def new_session(db, user, request, response):
-    raw = secrets.token_urlsafe(32)
+def new_session(db, user, request, response, android_key=None):
     ua = request.headers.get("user-agent", "").lower()
     clients = (("twin-android/", "Твин для Android"), ("twin-ios/", "Твин для iOS"),
                ("ukrytie-android/", "Твин для Android"), ("ukrytie-ios/", "Твин для iOS"),
@@ -227,12 +241,28 @@ def new_session(db, user, request, response):
                ("chrome", "Chrome"), ("safari", "Safari"))
     device_name = next((name for marker, name in clients if marker in ua), "Браузер")
     # A completed Android login is fresh authentication for the autofill picker only.
-    db.add(Device(user_id=user.id, token_digest=digest("session:" + raw), device_name=device_name,
-                  autofill_login_at=now() if ua.startswith(("twin-android/", "ukrytie-android/")) else None))
+    device = Device(id=uid(), user_id=user.id, device_name=device_name,
+                    autofill_login_at=now() if ua.startswith(("twin-android/", "ukrytie-android/")) else None)
+    credential = None
+    if android_key:
+        if not ua.startswith("twin-android/"):
+            fail(400, "DEVICE_KEY_INVALID", "Быстрый вход доступен в приложении для Android.")
+        credential = android_login.enroll(db, user, device, android_key)
+    db.add(device)
+    return issue_session(db, device, response, credential)
+
+
+def issue_session(db, device, response, credential=None):
+    raw = secrets.token_urlsafe(32)
+    device.token_digest = digest("session:" + raw)
+    owner = device.user_id
     db.commit()
     response.set_cookie(COOKIE, raw, max_age=SESSION_LIFETIME, secure=PUBLIC_URL.startswith("https://"),
                         httponly=True, samesite="lax", path="/api/v1")
-    return {"csrf_token": digest("csrf:" + raw), "id": user.id}
+    result = {"csrf_token": digest("csrf:" + raw), "id": owner}
+    if credential:
+        result["android_credential"] = credential
+    return result
 
 
 def verify_factor(db, user, code):
@@ -345,7 +375,7 @@ def resend(body: Email, request: Request, db: Session = Depends(get_db)):
 
 
 @router.post("/auth/login")
-def login(body: Login, request: Request, response: Response, db: Session = Depends(get_db)):
+def login(body: PasswordLogin, request: Request, response: Response, db: Session = Depends(get_db)):
     rate(db, "login-ip", peer(request), 40, 900)
     email = normalize_email(body.email)
     rate(db, "login", email, 12, 900)
@@ -356,10 +386,10 @@ def login(body: Login, request: Request, response: Response, db: Session = Depen
     if not user.verified_at:
         fail(403, "EMAIL_NOT_VERIFIED", "Подтвердите почту по ссылке из письма")
     if user.totp:
-        token = challenge(db, user, "login_mfa", lifetime=300)
+        token = challenge(db, user, "login_mfa", body.android_key, lifetime=300)
         db.commit()
         return {"mfa_required": True, "token": token}
-    return new_session(db, user, request, response)
+    return new_session(db, user, request, response, body.android_key)
 
 
 @router.post("/auth/login/mfa")
@@ -368,7 +398,23 @@ def mfa_login(body: SecondFactor, request: Request, response: Response, db: Sess
     ticket = consume(db, body.token, "login_mfa")
     user = db.scalar(select(User).where(User.id == ticket.user_id).with_for_update())
     verify_factor(db, user, body.code)
-    return new_session(db, user, request, response)
+    key = open_seal(ticket.payload, f"challenge:{ticket.id}") if ticket.payload else None
+    return new_session(db, user, request, response, key)
+
+
+@router.post("/auth/android/challenge")
+def android_challenge(body: DeviceLogin, request: Request, db: Session = Depends(get_db)):
+    rate(db, "android-start-ip", peer(request), 90, 300)
+    rate(db, "android-start-device", body.credential, 15, 300)
+    return android_login.begin(db, body.credential)
+
+
+@router.post("/auth/android/resume")
+def android_resume(body: DeviceProof, request: Request, response: Response, db: Session = Depends(get_db)):
+    rate(db, "android-resume-ip", peer(request), 90, 300)
+    rate(db, "android-resume-device", body.credential, 15, 300)
+    device = android_login.confirm(db, body.credential, body.challenge, body.signature)
+    return issue_session(db, device, response)
 
 
 @router.post("/auth/password-reset/request", status_code=202)
@@ -453,10 +499,19 @@ def me(request: Request, user: User = Depends(current_user)):
 
 @router.get("/me/sessions")
 def sessions(request: Request, user: User = Depends(current_user), db: Session = Depends(get_db)):
-    devices = db.scalars(select(Device).where(Device.user_id == user.id, Device.created_at > now()-SESSION_LIFETIME,
-                         Device.last_seen_at > now()-SESSION_IDLE_TTL).order_by(Device.last_seen_at.desc()).limit(100))
-    return {"items": [{"id": d.id, "name": d.device_name, "current": d.id == request.state.session.id,
-                       "created_at": d.created_at, "last_seen_at": d.last_seen_at} for d in devices]}
+    stamp = now()
+    signed_in = (Device.created_at > stamp-SESSION_LIFETIME) & (Device.last_seen_at > stamp-SESSION_IDLE_TTL)
+    # A phone still receiving parking notifications must remain revocable after its login expires.
+    trusted = MobileLogin.expires_at > stamp
+    devices = db.execute(select(Device, signed_in, trusted).outerjoin(ParkingGrant, ParkingGrant.device_id == Device.id)
+        .outerjoin(MobileLogin, MobileLogin.device_id == Device.id)
+        .where(Device.user_id == user.id, signed_in | (ParkingGrant.expires_at > stamp) | trusted)
+        .order_by(MobileLogin.expires_at.desc().nulls_last(), ParkingGrant.expires_at.desc().nulls_last(),
+                  Device.last_seen_at.desc()).limit(100))
+    return {"items": [{"id": d.id, "name": d.device_name + (" · быстрый вход" if remembered else
+                                                              "" if active else " · только парковка"),
+                       "current": d.id == request.state.session.id, "created_at": d.created_at,
+                       "last_seen_at": d.last_seen_at} for d, active, remembered in devices]}
 
 
 @router.delete("/me/sessions/{device_id}")
@@ -505,6 +560,7 @@ def confirm_mfa(body: SecondFactor, user: User = Depends(stepped_user), db: Sess
     if step is None:
         fail(400, "INVALID_MFA", "Проверьте код из приложения")
     user.totp = seal(secret, f"user:{user.id}:totp")
+    android_login.revoke(db, user.id)
     user.totp_last_step = step
     # A previous password-only step-up cannot authorize changes after MFA enrolment.
     db.execute(update(Device).where(Device.user_id == user.id).values(step_up_at=0, autofill_login_at=None))
@@ -515,6 +571,7 @@ def confirm_mfa(body: SecondFactor, user: User = Depends(stepped_user), db: Sess
 
 @router.delete("/me/mfa")
 def disable_mfa(user: User = Depends(stepped_user), db: Session = Depends(get_db)):
+    android_login.revoke(db, user.id)
     user.totp = None
     user.totp_last_step = -1
     db.execute(delete(Recovery).where(Recovery.user_id == user.id))
@@ -587,6 +644,7 @@ def confirm_change(body: Token, request: Request, user: User = Depends(stepped_u
     email = open_seal(ticket.payload, f"challenge:{ticket.id}")
     delivery(db, user, secret_field(user, "email"), "email_changed")
     user.email, user.email_digest = seal(email, f"user:{user.id}:email"), digest(email)
+    android_login.revoke(db, user.id)
     revoke_extensions(db, user.id)
     db.execute(delete(Device).where(Device.user_id == user.id, Device.id != request.state.session.id))
     db.execute(delete(Challenge).where(Challenge.user_id == user.id, Challenge.kind.in_(["reset","login_mfa"])))

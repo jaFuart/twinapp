@@ -91,6 +91,35 @@ def check_password_save(request, authorized, session, web, native, existing_id, 
     request("POST", base + "fill", 404, headers=authorized, data=web | {"identity_id": saved["id"]})
 
 
+def check_reminders(request, authorized, session, mask_id):
+    collection = "/api/v1/me/reminders"
+    draft = {"name": "Local plan", "amount_minor": 29990, "first_date": "2028-01-31",
+             "interval": "month", "identity_id": mask_id, "notice_days": 3,
+             "card_name": "Main", "last4": "0019", "active": True}
+    request("GET", collection, 401)
+    request("POST", collection, 403, headers=session, data=draft)
+    key = {**authorized, "Idempotency-Key": str(uuid4())}
+    row, _ = request("POST", collection, 201, headers=key, data=draft)
+    assert request("POST", collection, 201, headers=key, data=draft)[0] == row
+    request("POST", collection, 409, headers=key, data=draft | {"amount_minor": 1})
+    assert request("GET", collection, 200, headers=session)[0]["items"] == [row]
+    path = collection + "/" + row["id"]
+    change = draft | {"amount_minor": 55000, "version": row["version"]}
+    for method in ("PATCH", "DELETE"):
+        request(method, path, 403, headers=session, data=change)
+        request(method, path, 403, headers=authorized | {"Origin": "https://other.invalid"}, data=change)
+        request(method, path, 403, headers={k: v for k, v in authorized.items() if k != "Origin"}, data=change)
+        request(method, collection, 404, headers=authorized, data=change)
+        request(method, collection + "/invalid", 404, headers=authorized, data=change)
+    changed = request("PATCH", path, 200, headers=authorized, data=change)[0]
+    assert changed["version"] == 2 and changed["amount_minor"] == 55000
+    request("PATCH", path, 409, headers=authorized, data=change)
+    request("DELETE", path, 409, headers=authorized, data={"version": 1})
+    assert request("DELETE", path, 200, headers=authorized, data={"version": 2})[0]["removed"]
+    assert request("GET", collection, 200, headers=session)[0]["items"] == []
+    print("PASS calendar create, retry, edit conflict, deletion, allowed methods and origin checks")
+
+
 def check(ip, port):
     origin = "https://" + host_port(ip, port)
     trust = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
@@ -133,6 +162,7 @@ def check(ip, port):
     request("POST", "/api/v1/identities", 403, headers=session, data=new_card)
     created, _ = request("POST", "/api/v1/identities", 201, headers=authorized, data=new_card)
     card_path = "/api/v1/identities/" + created["id"]
+    check_reminders(request, authorized, session, created["id"])
     assert request("GET", card_path, 200, headers=session)[0]["label"] == new_card["label"]
     assert request("GET", "/api/v1/messages?inbox_summary=true&identity_id=" + created["id"],
                    200, headers=session)[0]["items"] == []

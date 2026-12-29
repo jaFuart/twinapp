@@ -24,6 +24,9 @@ from .mail_models import MailReceipt, MailReference, MailReplyRequest, MailSpool
 from .models import Delivery, ExtensionAccess, ExtensionPairing, Identity, Message, Reminder, SenderRule, Tombstone, User
 from .phone_lab import export_lab_rows, local_enabled
 from .sharing import revoke_owner_shares, sweep_shares
+from . import android_login
+from .models import Device, MobileLogin, ParkingCard, ParkingGrant, ParkingSignal
+from .mobile_notifications import live_device
 
 router = APIRouter(tags=["Данные аккаунта"])
 CANCEL_WINDOW = 7 * DAY
@@ -57,6 +60,9 @@ def export_rows(db: Session, user: User, at: int):
     destination = open_seal(user.forwarding, f"user:{user.id}:forwarding") if user.forwarding else None
     yield "profile", {**pick(user, "id status created_at verified_at aliases_issued consent_version"),
                       "email": email, "forwarding": destination, "subscription": subscription(db, user.id)}
+    card = db.get(ParkingCard, user.id)
+    if card:
+        yield "parking", pick(card, "live version")
     for row in db.scalars(select(Identity).where(Identity.user_id == user.id).order_by(Identity.id)):
         data = pick(row, "id label site_host extension_site login_origin note address state muted forwarding_enabled starred folder category screen_senders created_at")
         if row.state == "tombstoned":
@@ -183,6 +189,13 @@ class DeleteAccount(BaseModel):
     confirmed: Literal[True]
 
 
+def pause_parking(db, owner_id):
+    db.execute(update(ParkingCard).where(ParkingCard.user_id == owner_id, ParkingCard.live.is_(True))
+               .values(live=False, version=ParkingCard.version + 1))
+    db.execute(delete(ParkingSignal).where(ParkingSignal.user_id == owner_id))
+    db.execute(delete(ParkingGrant).where(ParkingGrant.device_id.in_(select(Device.id).where(Device.user_id == owner_id))))
+
+
 @router.post("/me/deletion")
 def request_deletion(payload: DeleteAccount, user: User = Depends(stepped_user), db: Session = Depends(get_db)):
     owner = lock_account(db, user.id)
@@ -192,7 +205,9 @@ def request_deletion(payload: DeleteAccount, user: User = Depends(stepped_user),
         owner.status = "deletion_pending"
         owner.deletion_requested_at = now()
         revoke_extensions(db, owner.id)
+        android_login.revoke(db, owner.id)
         revoke_owner_shares(db, owner.id)
+        pause_parking(db, owner.id)
         write_ledger(owner.id, "pending", owner.deletion_requested_at)
         db.execute(delete(Export).where(Export.user_id == owner.id))
         db.execute(update(Delivery).where(Delivery.user_id == owner.id,
@@ -269,6 +284,11 @@ def sweep():
                                       User.created_at < at - 3600))
         db.execute(delete(ExtensionPairing).where(ExtensionPairing.expires_at <= at))
         sweep_shares(db, at)
+        db.execute(delete(ParkingSignal).where(ParkingSignal.expires_at <= at))
+        db.execute(delete(MobileLogin).where(MobileLogin.expires_at <= at))
+        db.execute(delete(ParkingGrant).where((ParkingGrant.expires_at <= at) | (
+            ParkingGrant.expires_at.is_(None) &
+            ParkingGrant.device_id.not_in(select(Device.id).where(*live_device(at))))))
         db.execute(delete(ExtensionAccess).where(ExtensionAccess.expires_at <= at))
         db.execute(delete(Export).where(Export.expires_at <= at))
         expired = select(Message.id).where(Message.expires_at <= at)
@@ -315,7 +335,9 @@ def replay_deletions():
                     user.status = "deletion_pending"
                     user.deletion_requested_at = entry["at"]
                     revoke_extensions(db, user.id)
+                    android_login.revoke(db, user.id)
                     revoke_owner_shares(db, user.id)
+                    pause_parking(db, user.id)
                     db.execute(delete(Export).where(Export.user_id == user.id))
                     db.execute(update(Delivery).where(Delivery.user_id == user.id,
                         Delivery.state.in_(["queued", "deferred"])).values(state="cancelled"))

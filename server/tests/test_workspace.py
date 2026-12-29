@@ -401,11 +401,15 @@ def test_revoked_session_after_account_lock_rejected(station, members):
     from app.models import Device, Identity, User
     from app.workspace import writable
     from fastapi import HTTPException
-    _, _, card, _ = members
+    browser, another, card, _ = members
     with station() as db:
         owner = db.get(User, db.get(Identity, card["id"]).user_id)
         device = db.scalar(select(Device).where(Device.user_id == owner.id))
-        request = SimpleNamespace(state=SimpleNamespace(session=device))
+        request = SimpleNamespace(state=SimpleNamespace(session=device), cookies=another.cookies)
+        with pytest.raises(HTTPException) as rotated:
+            writable(request, owner, db)
+        assert rotated.value.status_code == 401
+        request.cookies = browser.cookies
         assert writable(request, owner, db).id == owner.id
         db.delete(device)
         db.flush()

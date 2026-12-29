@@ -18,8 +18,13 @@ http {
         GET:/api/v1/health/ready 1;
         POST:/api/v1/auth/login 1;
         POST:/api/v1/auth/login/mfa 1;
+        POST:/api/v1/auth/android/challenge 1;
+        POST:/api/v1/auth/android/resume 1;
         POST:/api/v1/auth/step-up 1;
         POST:/api/v1/auth/logout 1;
+        GET:/api/v1/me/reminders 1;
+        POST:/api/v1/me/reminders 1;
+        "~^(PATCH|DELETE):/api/v1/me/reminders/[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$" 1;
         POST:/api/v1/mobile/autofill/list 1;
         POST:/api/v1/mobile/autofill/fill 1;
         POST:/api/v1/mobile/autofill/save-options 1;
@@ -33,6 +38,17 @@ http {
         GET:/api/v1/mobile/notifications/events 1;
         "~^GET:/api/v1/mobile/notifications/code/[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$" 1;
         POST:/api/v1/mobile/notifications/unsubscribe 1;
+        GET:/api/v1/parking/card 1;
+        POST:/api/v1/parking/card 1;
+        POST:/api/v1/parking/card/switch 1;
+        POST:/api/v1/parking/card/rotate 1;
+        GET:/api/v1/parking/signals 1;
+        "~^POST:/api/v1/parking/signals/[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}/(reply|close)$" 1;
+        POST:/api/v1/parking/notifications/subscribe 1;
+        POST:/api/v1/parking/notifications/push 1;
+        GET:/api/v1/parking/notifications/events 1;
+        "~^POST:/api/v1/parking/notifications/[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}/reply$" 1;
+        POST:/api/v1/parking/notifications/unsubscribe 1;
         GET:/api/v1/identities 1;
         POST:/api/v1/identities 1;
         "~^POST:/api/v1/identities/[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}/organizer$" 1;
@@ -45,9 +61,12 @@ http {
         "GET:" 1;
         "GET:https://__AUTHORITY__" 1;
         "POST:https://__AUTHORITY__" 1;
+        "PATCH:https://__AUTHORITY__" 1;
+        "DELETE:https://__AUTHORITY__" 1;
     }
     map $uri $notification_bearer {
         default "";
+        ~^/api/v1/parking/notifications/ $http_authorization;
         /api/v1/mobile/notifications/events $http_authorization;
         ~^/api/v1/mobile/notifications/code/ $http_authorization;
         /api/v1/mobile/notifications/unsubscribe $http_authorization;

@@ -26,6 +26,34 @@ def test_mobile_session_can_be_recognized_and_revoked(station, agent, name):
         assert phone.get(API + "/identities").status_code == 401
 
 
+def test_android_combined_inbox_is_paginated_and_owner_scoped(station):
+    owner = account(station, "combined-orders@private.test")
+    other = account(station, "separate-orders@private.test")
+    first, second, unrelated = [
+        client.post(API + "/identities", json={"label": label}).json()
+        for client, label in ((owner, "Магазин"), (owner, "Доставка"), (other, "Магазин"))
+    ]
+    for card in (first, second, unrelated):
+        deliver(station, card["email_alias"]["address"], subject="Заказ № 421 в пути", body="Код выдачи 000000")
+    deliver(station, first["email_alias"]["address"], subject="Кассовый чек", reason="quarantine")
+    url = API + "/messages"
+    first_page = owner.get(url, params={"inbox_summary": "true", "limit": 1}).json()
+    assert first_page["next_cursor"]
+    second_page = owner.get(url, params={
+        "inbox_summary": "true", "limit": 1, "cursor": first_page["next_cursor"],
+    }).json()
+    assert second_page["next_cursor"] is None
+    rows = first_page["items"] + second_page["items"]
+    assert len({row["id"] for row in rows}) == len(rows) == 2
+    assert {row["identity_id"] for row in rows} == {first["id"], second["id"]}
+    assert all(row["subject"] == "Заказ № 421 в пути" and row["state"] == "inbox" for row in rows)
+    assert all(not {"body_text", "verification_code", "attachments"}.intersection(row) for row in rows)
+    query = {"inbox_summary": "true", "limit": 100}
+    assert owner.get(url, params=query).json()["items"] == rows
+    isolated = other.get(url, params=query).json()["items"]
+    assert [row["identity_id"] for row in isolated] == [unrelated["id"]]
+
+
 def test_mobile_inbox_summary_and_owner_code(station):
     owner = account(station, "mobile-reader@private.test")
     other = account(station, "mobile-other@private.test")

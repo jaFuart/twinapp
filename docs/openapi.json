@@ -173,7 +173,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/Login"
+                "$ref": "#/components/schemas/PasswordLogin"
               }
             }
           },
@@ -210,6 +210,78 @@
             "application/json": {
               "schema": {
                 "$ref": "#/components/schemas/SecondFactor"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/auth/android/challenge": {
+      "post": {
+        "summary": "Android Challenge",
+        "operationId": "android_challenge_api_v1_auth_android_challenge_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DeviceLogin"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/auth/android/resume": {
+      "post": {
+        "summary": "Android Resume",
+        "operationId": "android_resume_api_v1_auth_android_resume_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DeviceProof"
               }
             }
           },
@@ -4888,6 +4960,684 @@
         }
       }
     },
+    "/api/v1/parking/card": {
+      "get": {
+        "tags": [
+          "Парковка"
+        ],
+        "summary": "Owner Card",
+        "operationId": "owner_card_api_v1_parking_card_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Парковка"
+        ],
+        "summary": "Create Card",
+        "operationId": "create_card_api_v1_parking_card_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Input"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/parking/card/switch": {
+      "post": {
+        "tags": [
+          "Парковка"
+        ],
+        "summary": "Switch Card",
+        "operationId": "switch_card_api_v1_parking_card_switch_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Switch"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/parking/card/rotate": {
+      "post": {
+        "tags": [
+          "Парковка"
+        ],
+        "summary": "Rotate Card",
+        "operationId": "rotate_card_api_v1_parking_card_rotate_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Version"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/parking/signals": {
+      "get": {
+        "tags": [
+          "Парковка"
+        ],
+        "summary": "Owner Signals",
+        "operationId": "owner_signals_api_v1_parking_signals_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/parking/signals/{signal_id}/reply": {
+      "post": {
+        "tags": [
+          "Парковка"
+        ],
+        "summary": "Reply",
+        "operationId": "reply_api_v1_parking_signals__signal_id__reply_post",
+        "parameters": [
+          {
+            "name": "signal_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$",
+              "title": "Signal Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Answer"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/parking/signals/{signal_id}/close": {
+      "post": {
+        "tags": [
+          "Парковка"
+        ],
+        "summary": "Close",
+        "operationId": "close_api_v1_parking_signals__signal_id__close_post",
+        "parameters": [
+          {
+            "name": "signal_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$",
+              "title": "Signal Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Input"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/parking/guest/check": {
+      "post": {
+        "tags": [
+          "Парковка"
+        ],
+        "summary": "Check",
+        "operationId": "check_api_v1_parking_guest_check_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Check"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/parking/guest/send": {
+      "post": {
+        "tags": [
+          "Парковка"
+        ],
+        "summary": "Send",
+        "operationId": "send_api_v1_parking_guest_send_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Start"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/parking/guest/status": {
+      "post": {
+        "tags": [
+          "Парковка"
+        ],
+        "summary": "Status",
+        "operationId": "status_api_v1_parking_guest_status_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Ticket"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/parking/guest/close": {
+      "post": {
+        "tags": [
+          "Парковка"
+        ],
+        "summary": "Finish",
+        "operationId": "finish_api_v1_parking_guest_close_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Ticket"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/parking/notifications/subscribe": {
+      "post": {
+        "tags": [
+          "Парковка"
+        ],
+        "summary": "Subscribe",
+        "operationId": "subscribe_api_v1_parking_notifications_subscribe_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Subscribe"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/parking/notifications/events": {
+      "get": {
+        "tags": [
+          "Парковка"
+        ],
+        "summary": "Events",
+        "operationId": "events_api_v1_parking_notifications_events_get",
+        "parameters": [
+          {
+            "name": "authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/parking/notifications/push": {
+      "post": {
+        "tags": [
+          "Парковка"
+        ],
+        "summary": "Register Push",
+        "operationId": "register_push_api_v1_parking_notifications_push_post",
+        "parameters": [
+          {
+            "name": "authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RegisterPush"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/parking/notifications/{signal_id}/reply": {
+      "post": {
+        "tags": [
+          "Парковка"
+        ],
+        "summary": "Notification Reply",
+        "operationId": "notification_reply_api_v1_parking_notifications__signal_id__reply_post",
+        "parameters": [
+          {
+            "name": "signal_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$",
+              "title": "Signal Id"
+            }
+          },
+          {
+            "name": "authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Answer"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/parking/notifications/unsubscribe": {
+      "post": {
+        "tags": [
+          "Парковка"
+        ],
+        "summary": "Unsubscribe",
+        "operationId": "unsubscribe_api_v1_parking_notifications_unsubscribe_post",
+        "parameters": [
+          {
+            "name": "authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Input"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/identities/{ident}/phone-lab": {
       "get": {
         "tags": [
@@ -5160,6 +5910,22 @@
         ],
         "title": "Action"
       },
+      "Answer": {
+        "properties": {
+          "answer": {
+            "type": "integer",
+            "maximum": 1.0,
+            "minimum": 0.0,
+            "title": "Answer"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "answer"
+        ],
+        "title": "Answer"
+      },
       "AppCard": {
         "properties": {
           "identity_id": {
@@ -5298,6 +6064,22 @@
         ],
         "title": "ChangePassword"
       },
+      "Check": {
+        "properties": {
+          "code": {
+            "type": "string",
+            "maxLength": 32,
+            "pattern": "^[a-zA-Z0-9_-]{32}$",
+            "title": "Code"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "code"
+        ],
+        "title": "Check"
+      },
       "Checkout": {
         "properties": {
           "plan_version_id": {
@@ -5432,6 +6214,52 @@
           "confirmed"
         ],
         "title": "DeleteAccount"
+      },
+      "DeviceLogin": {
+        "properties": {
+          "credential": {
+            "type": "string",
+            "maxLength": 43,
+            "pattern": "^[a-zA-Z0-9_-]{43}$",
+            "title": "Credential"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "credential"
+        ],
+        "title": "DeviceLogin"
+      },
+      "DeviceProof": {
+        "properties": {
+          "credential": {
+            "type": "string",
+            "maxLength": 43,
+            "pattern": "^[a-zA-Z0-9_-]{43}$",
+            "title": "Credential"
+          },
+          "challenge": {
+            "type": "string",
+            "maxLength": 43,
+            "pattern": "^[a-zA-Z0-9_-]{43}$",
+            "title": "Challenge"
+          },
+          "signature": {
+            "type": "string",
+            "maxLength": 128,
+            "pattern": "^[a-zA-Z0-9_-]{12,128}$",
+            "title": "Signature"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "credential",
+          "challenge",
+          "signature"
+        ],
+        "title": "DeviceProof"
       },
       "Email": {
         "properties": {
@@ -5637,28 +6465,6 @@
         "additionalProperties": false,
         "type": "object",
         "title": "Input"
-      },
-      "Login": {
-        "properties": {
-          "email": {
-            "type": "string",
-            "maxLength": 320,
-            "title": "Email"
-          },
-          "password": {
-            "type": "string",
-            "maxLength": 1024,
-            "minLength": 1,
-            "title": "Password"
-          }
-        },
-        "additionalProperties": false,
-        "type": "object",
-        "required": [
-          "email",
-          "password"
-        ],
-        "title": "Login"
       },
       "MigratedHistory": {
         "properties": {
@@ -5927,6 +6733,41 @@
         ],
         "title": "PasswordBox"
       },
+      "PasswordLogin": {
+        "properties": {
+          "email": {
+            "type": "string",
+            "maxLength": 320,
+            "title": "Email"
+          },
+          "password": {
+            "type": "string",
+            "maxLength": 1024,
+            "minLength": 1,
+            "title": "Password"
+          },
+          "android_key": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 180,
+                "pattern": "^[a-zA-Z0-9_-]{80,180}$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Android Key"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "email",
+          "password"
+        ],
+        "title": "PasswordLogin"
+      },
       "PreviewBatch": {
         "properties": {
           "rows": {
@@ -6140,6 +6981,30 @@
           "origin"
         ],
         "title": "RegisterCredential"
+      },
+      "RegisterPush": {
+        "properties": {
+          "project": {
+            "type": "string",
+            "maxLength": 30,
+            "pattern": "^[a-z][a-z0-9-]{4,28}[a-z0-9]$",
+            "title": "Project"
+          },
+          "token": {
+            "type": "string",
+            "maxLength": 4096,
+            "minLength": 32,
+            "pattern": "^[A-Za-z0-9:_.=-]+$",
+            "title": "Token"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "project",
+          "token"
+        ],
+        "title": "RegisterPush"
       },
       "RegisterSite": {
         "properties": {
@@ -7094,6 +7959,39 @@
         ],
         "title": "SiteLogin"
       },
+      "Start": {
+        "properties": {
+          "code": {
+            "type": "string",
+            "maxLength": 32,
+            "pattern": "^[a-zA-Z0-9_-]{32}$",
+            "title": "Code"
+          },
+          "guest": {
+            "type": "string",
+            "maxLength": 43,
+            "pattern": "^[a-zA-Z0-9_-]{43}$",
+            "title": "Guest"
+          },
+          "reason": {
+            "type": "string",
+            "enum": [
+              "blocked",
+              "lights",
+              "window"
+            ],
+            "title": "Reason"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "code",
+          "guest",
+          "reason"
+        ],
+        "title": "Start"
+      },
       "Step": {
         "properties": {
           "password": {
@@ -7121,6 +8019,31 @@
           "password"
         ],
         "title": "Step"
+      },
+      "Subscribe": {
+        "properties": {
+          "previous_token": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 43,
+                "pattern": "^[a-zA-Z0-9_-]{43}$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Previous Token"
+          },
+          "persistent": {
+            "type": "boolean",
+            "title": "Persistent",
+            "default": false
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "Subscribe"
       },
       "SubscriptionRequest": {
         "properties": {
@@ -7155,6 +8078,49 @@
         "additionalProperties": false,
         "type": "object",
         "title": "SubscriptionRequest"
+      },
+      "Switch": {
+        "properties": {
+          "version": {
+            "type": "integer",
+            "minimum": 1.0,
+            "title": "Version"
+          },
+          "live": {
+            "type": "boolean",
+            "title": "Live"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "version",
+          "live"
+        ],
+        "title": "Switch"
+      },
+      "Ticket": {
+        "properties": {
+          "code": {
+            "type": "string",
+            "maxLength": 32,
+            "pattern": "^[a-zA-Z0-9_-]{32}$",
+            "title": "Code"
+          },
+          "guest": {
+            "type": "string",
+            "maxLength": 43,
+            "pattern": "^[a-zA-Z0-9_-]{43}$",
+            "title": "Guest"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "code",
+          "guest"
+        ],
+        "title": "Ticket"
       },
       "Token": {
         "properties": {
@@ -7440,6 +8406,21 @@
           "version"
         ],
         "title": "VaultPatch"
+      },
+      "Version": {
+        "properties": {
+          "version": {
+            "type": "integer",
+            "minimum": 1.0,
+            "title": "Version"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "version"
+        ],
+        "title": "Version"
       }
     }
   }

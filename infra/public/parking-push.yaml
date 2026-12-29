@@ -1,0 +1,37 @@
+# Optional overlay. No FCM key is mounted in API, HTTP, MX or mail workers.
+services:
+  api:
+    environment:
+      UKRYTIE_FCM_PROJECT: ${UKRYTIE_FCM_PROJECT:?Firebase project id required}
+      UKRYTIE_FCM_APP_ID: ${UKRYTIE_FCM_APP_ID:?Firebase Android app id required}
+      UKRYTIE_FCM_API_KEY: ${UKRYTIE_FCM_API_KEY:?Firebase Android client key required}
+  parking-push:
+    build: ./server
+    restart: unless-stopped
+    init: true
+    user: "0:0"
+    entrypoint: ["python", "/opt/public/start.py"]
+    command: ["python", "-m", "app.parking_push"]
+    environment:
+      UKRYTIE_ENV: production
+      UKRYTIE_FCM_PROJECT: ${UKRYTIE_FCM_PROJECT:?Firebase project id required}
+      UKRYTIE_PUBLIC_URL: https://${UKRYTIE_WEB_HOST:?web hostname required}
+      UKRYTIE_ALIAS_DOMAIN: ${UKRYTIE_ALIAS_DOMAIN:?alias domain required}
+      UKRYTIE_PAUSE_OUTBOUND: "1"
+      UKRYTIE_DELETION_LEDGER: /tmp/ledger
+      PYTHONDONTWRITEBYTECODE: "1"
+    secrets: [db_application, master_key, parking_fcm]
+    read_only: true
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,nodev,size=16m
+    volumes:
+      - ./infra/public:/opt/public:ro
+    networks: [private, parking_egress]
+    depends_on:
+      migrate: {condition: service_completed_successfully}
+    security_opt: ["no-new-privileges:true"]
+
+secrets:
+  parking_fcm: {file: "${UKRYTIE_DEPLOY_DIR:?deployment directory required}/secrets/parking_fcm"}
+networks:
+  parking_egress: {}

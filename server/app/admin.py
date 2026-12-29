@@ -13,6 +13,7 @@ from .auth import DUMMY_HASH, Input, Login, Step, lookup_user, peer, rate, verif
 from .billing import Order, lock_account
 from .core import PUBLIC_URL, digest, fail, normalize_email, now, password_matches, uid
 from .db import Base, SessionLocal, get_db
+from . import android_login
 from .models import Delivery, Device, User
 
 
@@ -161,6 +162,8 @@ def abuse(body: AbuseAction, request: Request, operator: User = Depends(admin_us
     if owner.status not in {"active", "abuse_suspended"}:
         fail(409, "STATE_CONFLICT", "Конфликт с текущим состоянием аккаунта")
     owner.status = "abuse_suspended" if body.action == "suspend_all" else "active"
+    if body.action == "suspend_all":
+        android_login.revoke(db, owner.id)
     owner.outbound_suspended = body.action != "restore"
     db.add(Audit(actor_id=operator.id, target_id=owner.id, action=body.action, reason=body.reason))
     db.commit()
